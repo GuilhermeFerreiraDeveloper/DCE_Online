@@ -19,49 +19,16 @@ public static class DbSeeder
         {
             string Hash(string senha) => BCrypt.Net.BCrypt.HashPassword(senha);
 
-            db.Oficiais.AddRange(
+            db.Oficiais.Add(
                 new Oficial
                 {
-                    Passaporte = "1001",
-                    Nome = "Ricardo Salles",
-                    Email = "comando@dce.gov",
-                    SenhaHash = Hash(SenhaPadrao),
-                    Patente = "Diretor Geral",
-                    Departamento = Departamentos.Dce,
-                    NivelAcesso = 1,
-                    StatusConta = StatusConta.Ativo,
-                },
-                new Oficial
-                {
-                    Passaporte = "0001",
+                    Passaporte = "4796",
                     Nome = "Comando Geral",
-                    Email = "diretoria@dce.gov",
+                    Email = "staff@dce.gov",
                     SenhaHash = Hash("dce2026"),
                     Patente = "Diretor Geral",
                     Departamento = Departamentos.Dce,
                     NivelAcesso = 1,
-                    StatusConta = StatusConta.Ativo,
-                },
-                new Oficial
-                {
-                    Passaporte = "1002",
-                    Nome = "Helena Braga",
-                    Email = "supervisor@dce.gov",
-                    SenhaHash = Hash(SenhaPadrao),
-                    Patente = "Capitão",
-                    Departamento = Departamentos.Dce,
-                    NivelAcesso = 2,
-                    StatusConta = StatusConta.Ativo,
-                },
-                new Oficial
-                {
-                    Passaporte = "1003",
-                    Nome = "Marcos Vieira",
-                    Email = "agente@dce.gov",
-                    SenhaHash = Hash(SenhaPadrao),
-                    Patente = "2º Soldado",
-                    Departamento = Departamentos.Dce,
-                    NivelAcesso = 3,
                     StatusConta = StatusConta.Ativo,
                 });
 

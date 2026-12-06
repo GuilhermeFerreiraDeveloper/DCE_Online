@@ -47,7 +47,7 @@ interface DemoDB {
   documentos: DocumentoEmitido[]
 }
 
-const STORAGE_KEY = 'dce_demo_db_v1'
+const STORAGE_KEY = 'dce_demo_db_v2'
 const LATENCY = 180
 
 function seed(): DemoDB {

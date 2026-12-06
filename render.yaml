@@ -17,6 +17,6 @@ services:
       - key: Database__AutoMigrate
         value: "true"
       - key: Database__AutoSeed
-        value: "true"
+        value: "false"
       - key: Swagger__Enabled
         value: "false"

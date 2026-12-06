@@ -218,12 +218,7 @@ INSERT INTO codigo_penal (id, artigo, crime, tornozeleira, permite_fianca, valor
 --  SEED — Oficiais 
 -- ============================================================================ 
 INSERT INTO oficiais (id, passaporte, nome, email, senha_hash, patente, departamento, nivel_acesso, status_conta, aprovado_por) VALUES 
-  (0, '0001', 'Comando Geral', 'diretoria@dce.gov', crypt('dce2026', gen_salt('bf', 10)), 'Diretor Geral', 'Departamento de Custódia do Estado',     1, 'ATIVO',     NULL),
-  (1, '1001', 'Ricardo Salles', 'comando@dce.gov',    crypt('dce12345', gen_salt('bf', 10)), 'Diretor Geral', 'Departamento de Custódia do Estado',     1, 'ATIVO',     NULL), 
-  (2, '1002', 'Helena Braga',   'supervisor@dce.gov', crypt('dce12345', gen_salt('bf', 10)), 'Capitão',       'Departamento de Custódia do Estado',     2, 'ATIVO',     1), 
-  (3, '1003', 'Marcos Vieira',  'agente@dce.gov',     crypt('dce12345', gen_salt('bf', 10)), '2º Soldado',    'Departamento de Custódia do Estado',     3, 'ATIVO',     2), 
-  (4, '1004', 'Julia Prado',    'recruta@dce.gov',    crypt('dce12345', gen_salt('bf', 10)), 'Recruta',       'Departamento de Polícia do Estado',      3, 'PENDENTE',  NULL), 
-  (5, '1005', 'Caio Mendonça',  'bloqueado@dce.gov',  crypt('dce12345', gen_salt('bf', 10)), 'Cabo',          'Departamento de Polícia de Vinewood',    3, 'BLOQUEADO', 1) 
+  (1, '4796', 'Comando Geral', 'staff@dce.gov', crypt('dce2026', gen_salt('bf', 10)), 'Diretor Geral', 'Departamento de Custódia do Estado', 1, 'ATIVO', NULL)
  ON CONFLICT (id) DO NOTHING; 
  
 -- ============================================================================ 
@@ -239,14 +234,14 @@ INSERT INTO oficiais (id, passaporte, nome, email, senha_hash, patente, departam
       {"artigoId":3,"artigo":"ART. 03","crime":"Assalto ao Banco Central","tempoMeses":60,"valorMulta":25000,"valorFianca":0,"tornozeleira":true,"permiteFianca":false}, 
       {"artigoId":5,"artigo":"ART. 05","crime":"Porte Ilegal de Arma de Fogo","tempoMeses":12,"valorMulta":4000,"valorFianca":5000,"tornozeleira":false,"permiteFianca":true} 
     ]$json$, 
-    72, 29000.00, TRUE, FALSE, 'EM_CUSTODIA', 'PM — 3º Batalhão', 2, 
+    72, 29000.00, TRUE, FALSE, 'EM_CUSTODIA', 'PM — 3º Batalhão', 1, 
     NOW() - INTERVAL '20 days', NOW() + INTERVAL '52 days', 'ALTO'), 
   (2002, '2002', 'Fernanda Lopes', NULL, 
     $json$[ 
       {"artigoId":1,"artigo":"ART. 01","crime":"Roubo à Caixa Registradora","tempoMeses":6,"valorMulta":1500,"valorFianca":3000,"tornozeleira":false,"permiteFianca":true}, 
       {"artigoId":8,"artigo":"ART. 08","crime":"Direção Perigosa","tempoMeses":4,"valorMulta":800,"valorFianca":1200,"tornozeleira":false,"permiteFianca":true} 
     ]$json$, 
-    10, 2300.00, FALSE, TRUE, 'EM_CUSTODIA', 'PC — Divisão de Furtos', 3, 
+    10, 2300.00, FALSE, TRUE, 'EM_CUSTODIA', 'PC — Divisão de Furtos', 1, 
     NOW() - INTERVAL '4 days', NOW() + INTERVAL '6 days', 'BAIXO'), 
   (2004, '2004', 'Bruna Carvalho', NULL, 
     $json$[ 

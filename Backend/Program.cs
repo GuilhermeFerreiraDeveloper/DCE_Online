@@ -122,27 +122,40 @@ builder.Services
                     return;
                 }
 
-                var db = context.HttpContext.RequestServices.GetRequiredService<DceDbContext>();
-                var oficial = await db.Oficiais.AsNoTracking().FirstOrDefaultAsync(o => o.Id == uid);
-
-                if (oficial is null || oficial.StatusConta != StatusConta.Ativo)
+                try
                 {
-                    context.Fail("Conta bloqueada, pendente ou inexistente.");
-                    return;
-                }
+                    var db = context.HttpContext.RequestServices.GetRequiredService<DceDbContext>();
+                    var oficial = await db.Oficiais.AsNoTracking().FirstOrDefaultAsync(o => o.Id == uid);
 
-                if (context.Principal?.Identity is ClaimsIdentity identity)
-                {
-                    void AtualizarClaim(string tipo, string valor)
+                    if (oficial is null || oficial.StatusConta != StatusConta.Ativo)
                     {
-                        var existente = identity.FindFirst(tipo);
-                        if (existente is not null) identity.RemoveClaim(existente);
-                        identity.AddClaim(new Claim(tipo, valor));
+                        context.Fail("Conta bloqueada, pendente ou inexistente.");
+                        return;
                     }
 
-                    AtualizarClaim("nivel", oficial.NivelAcesso.ToString());
-                    AtualizarClaim("patente", oficial.Patente);
-                    AtualizarClaim("nome", oficial.Nome);
+                    if (context.Principal?.Identity is ClaimsIdentity identity)
+                    {
+                        void AtualizarClaim(string tipo, string valor)
+                        {
+                            var existente = identity.FindFirst(tipo);
+                            if (existente is not null) identity.RemoveClaim(existente);
+                            identity.AddClaim(new Claim(tipo, valor));
+                        }
+
+                        AtualizarClaim("nivel", oficial.NivelAcesso.ToString());
+                        AtualizarClaim("patente", oficial.Patente);
+                        AtualizarClaim("nome", oficial.Nome);
+                    }
+                }
+                catch (Exception ex)
+                {
+                    // Banco temporariamente indisponível (ex.: cold start do Neon): não derruba
+                    // a sessão de um oficial já autenticado por uma oscilação de conexão.
+                    // As claims assinadas do próprio token seguem válidas para autorização.
+                    context.HttpContext.RequestServices
+                        .GetRequiredService<ILoggerFactory>()
+                        .CreateLogger("Jwt")
+                        .LogWarning(ex, "Falha ao revalidar o oficial {Uid} no banco; mantendo o token atual.", uidRaw);
                 }
             },
         };

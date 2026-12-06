@@ -102,15 +102,33 @@ async function withFallback<T>(real: () => Promise<T>, fallback: () => Promise<T
   }
 }
 
+/**
+ * Executa a chamada real sem recorrer ao modo demonstração. Usado nas rotas de
+ * autenticação/cadastro: se a API estiver inacessível, informa o erro real em vez
+ * de gravar/ler dados fictícios no localStorage (o que fazia contas "sumirem").
+ */
+async function semModoDemo<T>(real: () => Promise<T>): Promise<T> {
+  try {
+    const result = await real()
+    useConnectionStore.getState().setDemoMode(false)
+    useConnectionStore.getState().setMotivo(null)
+    return result
+  } catch (err) {
+    if (err instanceof ApiHttpError) throw err
+    useConnectionStore.getState().setDemoMode(false)
+    useConnectionStore.getState().setMotivo('API .NET inacessível')
+    throw new Error(
+      'Não foi possível conectar ao servidor da API. Verifique sua conexão e tente novamente.',
+    )
+  }
+}
+
 const corpoJson = (body: unknown): RequestInit => ({ method: 'POST', body: JSON.stringify(body) })
 
 export const dceApi = {
   // ----------------------------- Autenticação -----------------------------
   login: (identificador: string, senha: string): Promise<LoginResponse> =>
-    withFallback(
-      () => http<LoginResponse>('/auth/login', corpoJson({ identificador, senha })),
-      () => demo.demoLogin(identificador, senha),
-    ),
+    semModoDemo(() => http<LoginResponse>('/auth/login', corpoJson({ identificador, senha }))),
 
   me: (): Promise<Oficial> =>
     withFallback(
@@ -125,10 +143,7 @@ export const dceApi = {
     departamento: string
     senha: string
   }): Promise<{ ok: boolean }> =>
-    withFallback(
-      () => http<{ ok: boolean }>('/auth/register', corpoJson(payload)),
-      () => demo.demoRegister(payload),
-    ),
+    semModoDemo(() => http<{ ok: boolean }>('/auth/register', corpoJson(payload))),
 
   alterarSenha: (
     payload: { senhaAtual: string; novaSenha: string },
@@ -181,21 +196,7 @@ export const dceApi = {
     respostasEdital: string
     divisaoPretendida: string
   }): Promise<{ message: string }> =>
-    withFallback(
-      () => http<{ message: string }>('/public/recrutamento', corpoJson(payload)),
-      async () => {
-        await demo.demoRegister({
-          passaporte: payload.passaporte,
-          nome: payload.nome,
-          email: payload.email,
-          departamento: 'Departamento de Custódia do Estado',
-          senha: payload.senha,
-          respostasEdital: payload.respostasEdital,
-          divisaoPretendida: payload.divisaoPretendida,
-        })
-        return { message: 'Candidatura enviada com sucesso (Modo Demo).' }
-      },
-    ),
+    semModoDemo(() => http<{ message: string }>('/public/recrutamento', corpoJson(payload))),
 
   validarDocumento: (protocolo: string): Promise<DocumentoEmitido> =>
     withFallback(
