@@ -32,14 +32,17 @@ public class JwtService
             new("nivel", oficial.NivelAcesso.ToString()),
         };
 
-        var horas = _config.GetValue<int?>("Jwt:ExpiraHoras") ?? 12;
+        var horas = _config.GetValue<int?>("Jwt:ExpiraHoras") ?? 0;
+        var expiracao = horas > 0
+            ? DateTime.UtcNow.AddHours(horas)
+            : DateTime.UtcNow.AddYears(10);
 
         var token = new JwtSecurityToken(
             issuer: _config["Jwt:Issuer"],
             audience: _config["Jwt:Audience"],
             claims: claims,
             notBefore: DateTime.UtcNow,
-            expires: DateTime.UtcNow.AddHours(horas),
+            expires: expiracao,
             signingCredentials: credenciais);
 
         return new JwtSecurityTokenHandler().WriteToken(token);

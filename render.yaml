@@ -1,0 +1,22 @@
+services:
+  - type: web
+    name: dce-online-api
+    runtime: docker
+    rootDir: Backend
+    dockerfilePath: ./Dockerfile
+    plan: free
+    envVars:
+      - key: ASPNETCORE_ENVIRONMENT
+        value: Production
+      - key: ConnectionStrings__DefaultConnection
+        sync: false
+      - key: Jwt__Key
+        sync: false
+      - key: Jwt__ExpiraHoras
+        value: "0"
+      - key: Database__AutoMigrate
+        value: "true"
+      - key: Database__AutoSeed
+        value: "true"
+      - key: Swagger__Enabled
+        value: "false"

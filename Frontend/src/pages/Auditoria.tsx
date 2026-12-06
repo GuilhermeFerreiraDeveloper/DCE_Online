@@ -27,11 +27,14 @@ export default function Auditoria() {
   const [carregando, setCarregando] = useState(true)
   const [erro, setErro] = useState('')
   const [busca, setBusca] = useState('')
+  const [pagina, setPagina] = useState(1)
+  const TAMANHO_PAGINA = 50
 
-  const carregar = useCallback(async () => {
+  const carregar = useCallback(async (pag = 1) => {
     setCarregando(true)
+    setErro('')
     try {
-      setLogs(await dceApi.listarAuditoria())
+      setLogs(await dceApi.listarAuditoria(pag, TAMANHO_PAGINA))
     } catch {
       setErro('Não foi possível carregar os logs de auditoria.')
     } finally {
@@ -40,8 +43,8 @@ export default function Auditoria() {
   }, [])
 
   useEffect(() => {
-    void carregar()
-  }, [carregar])
+    void carregar(pagina)
+  }, [carregar, pagina])
 
   const filtrados = useMemo(() => {
     const termo = busca.trim().toLowerCase()
@@ -110,6 +113,30 @@ export default function Auditoria() {
                 ))}
               </tbody>
             </table>
+          </div>
+        </div>
+      )}
+
+      {!carregando && (
+        <div className="flex items-center justify-between text-xs text-slate-400">
+          <span>Página {pagina}</span>
+          <div className="flex gap-2">
+            <button
+              type="button"
+              disabled={pagina <= 1}
+              onClick={() => setPagina((p) => Math.max(1, p - 1))}
+              className="dce-btn-ghost !py-1.5 text-xs"
+            >
+              Anterior
+            </button>
+            <button
+              type="button"
+              disabled={logs.length < TAMANHO_PAGINA}
+              onClick={() => setPagina((p) => p + 1)}
+              className="dce-btn-ghost !py-1.5 text-xs"
+            >
+              Próxima
+            </button>
           </div>
         </div>
       )}

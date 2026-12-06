@@ -14,11 +14,16 @@ public class ExceptionHandlingMiddleware
 
     private readonly RequestDelegate _next;
     private readonly ILogger<ExceptionHandlingMiddleware> _logger;
+    private readonly IHostEnvironment _env;
 
-    public ExceptionHandlingMiddleware(RequestDelegate next, ILogger<ExceptionHandlingMiddleware> logger)
+    public ExceptionHandlingMiddleware(
+        RequestDelegate next,
+        ILogger<ExceptionHandlingMiddleware> logger,
+        IHostEnvironment env)
     {
         _next = next;
         _logger = logger;
+        _env = env;
     }
 
     public async Task InvokeAsync(HttpContext context)
@@ -34,8 +39,12 @@ public class ExceptionHandlingMiddleware
         catch (Exception ex)
         {
             _logger.LogError(ex, "Erro inesperado ao processar {Metodo} {Path}", context.Request.Method, context.Request.Path);
-            await EscreverAsync(context, StatusCodes.Status500InternalServerError, "ERRO_INTERNO",
-                "Ocorreu um erro interno no servidor. Tente novamente.");
+
+            var mensagem = _env.IsDevelopment()
+                ? $"Erro interno no servidor: {ex.Message}{(ex.InnerException != null ? $" | Detalhe: {ex.InnerException.Message}" : "")}"
+                : "Ocorreu um erro interno no servidor. Tente novamente.";
+
+            await EscreverAsync(context, StatusCodes.Status500InternalServerError, "ERRO_INTERNO", mensagem);
         }
     }
 

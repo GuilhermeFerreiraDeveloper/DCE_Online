@@ -47,9 +47,14 @@ export default function CodigoPenal() {
 
   const confirmarExclusao = async () => {
     if (!excluir || !oficial) return
-    await dceApi.excluirArtigo(excluir.id, { id: oficial.id, nome: oficial.nome })
-    setExcluir(null)
-    await carregar()
+    setErro('')
+    try {
+      await dceApi.excluirArtigo(excluir.id, { id: oficial.id, nome: oficial.nome })
+      setExcluir(null)
+      await carregar()
+    } catch (err) {
+      setErro(err instanceof Error ? err.message : 'Não foi possível excluir o artigo.')
+    }
   }
 
   const termo = busca.trim().toLowerCase()

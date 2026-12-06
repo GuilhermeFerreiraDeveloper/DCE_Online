@@ -1,7 +1,9 @@
+import { useEffect } from 'react'
 import { Route, Routes } from 'react-router-dom'
 import { OfficerLayout } from '@/components/layout/OfficerLayout'
 import { ProtectedRoute } from '@/components/layout/ProtectedRoute'
 import { RadioPlayer } from '@/components/layout/RadioPlayer'
+import { useAuthStore } from '@/store/auth'
 import Home from '@/pages/Home'
 import Login from '@/pages/Login'
 import Cadastro from '@/pages/Cadastro'
@@ -18,6 +20,12 @@ import Estatisticas from '@/pages/Estatisticas'
 import NaoEncontrado from '@/pages/NaoEncontrado'
 
 export default function App() {
+  const sincronizarSessao = useAuthStore((s) => s.sincronizarSessao)
+
+  useEffect(() => {
+    void sincronizarSessao()
+  }, [sincronizarSessao])
+
   return (
     <>
       <Routes>

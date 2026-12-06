@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom'
 import { CalendarClock, Eye, Gavel, MessageSquarePlus } from 'lucide-react'
 import type { Detento } from '@/types'
+import { resolverMidiaUrl } from '@/services/api'
 import {
   PericulosidadeBadge,
   SolitariaTag,
@@ -19,13 +20,14 @@ interface Props {
 export function DetentoCard({ detento, onOcorrencia, onBaixa, podeBaixa }: Props) {
   const restante = tempoRestante(detento.previsaoSoltura, detento.dataEntrada)
   const privado = detento.statusPrisao !== 'EM_CUSTODIA'
+  const fotoSrc = resolverMidiaUrl(detento.fotoUrl)
 
   return (
     <div className="dce-panel flex flex-col gap-4 p-4 transition hover:border-gold-500/25">
       <div className="flex items-start gap-3">
-        {detento.fotoUrl ? (
+        {fotoSrc ? (
           <img
-            src={detento.fotoUrl}
+            src={fotoSrc}
             alt={`Mugshot de ${detento.nomeDetento}`}
             className="h-16 w-16 shrink-0 rounded-md border border-white/10 object-cover grayscale"
           />

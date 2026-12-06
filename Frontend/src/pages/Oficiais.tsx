@@ -4,10 +4,10 @@ import { Modal } from '@/components/ui/Modal'
 import { Field } from '@/components/ui/Field'
 import { EmptyState, InlineError, Spinner } from '@/components/ui/Feedback'
 import { StatusContaBadge } from '@/components/ui/Badges'
+import { Avatar } from '@/components/ui/Avatar'
 import { dceApi } from '@/services/api'
 import { useAuthStore } from '@/store/auth'
 import { DEPARTAMENTOS, PATENTES_NIVEL_1, PATENTES_NIVEL_2, PATENTES_NIVEL_3, type NivelAcesso, type Oficial } from '@/types'
-import { iniciais } from '@/utils/format'
 
 function patentesPorNivel(nivel: NivelAcesso): readonly string[] {
   if (nivel === 1) return PATENTES_NIVEL_1
@@ -58,20 +58,24 @@ export default function Oficiais() {
     }
   }, [editando])
 
-  useEffect(() => {
-    if (editando) setPatente(patentesPorNivel(nivel)[0])
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [nivel])
+  const alterarNivel = (novoNivel: NivelAcesso) => {
+    setNivel(novoNivel)
+    const opcoes = patentesPorNivel(novoNivel)
+    if (!opcoes.includes(patente)) {
+      setPatente(opcoes[0])
+    }
+  }
 
   const salvar = async () => {
     if (!editando || !autor) return
     setSalvando(true)
+    setErro('')
     try {
       await dceApi.atualizarOficial(editando.id, { patente, nivelAcesso: nivel }, { id: autor.id, nome: autor.nome })
       setEditando(null)
       await carregar()
-    } catch {
-      setErro('Não foi possível atualizar o oficial.')
+    } catch (err) {
+      setErro(err instanceof Error ? err.message : 'Não foi possível atualizar o oficial.')
     } finally {
       setSalvando(false)
     }
@@ -79,16 +83,26 @@ export default function Oficiais() {
 
   const alternarBloqueio = async (o: Oficial) => {
     if (!autor) return
-    const novo = o.statusConta === 'BLOQUEADO' ? 'ATIVO' : 'BLOQUEADO'
-    await dceApi.atualizarOficial(o.id, { statusConta: novo }, { id: autor.id, nome: autor.nome })
-    await carregar()
+    setErro('')
+    try {
+      const novo = o.statusConta === 'BLOQUEADO' ? 'ATIVO' : 'BLOQUEADO'
+      await dceApi.atualizarOficial(o.id, { statusConta: novo }, { id: autor.id, nome: autor.nome })
+      await carregar()
+    } catch (err) {
+      setErro(err instanceof Error ? err.message : 'Não foi possível alterar o status do oficial.')
+    }
   }
 
   const confirmarExclusao = async () => {
     if (!excluir || !autor) return
-    await dceApi.excluirOficial(excluir.id, { id: autor.id, nome: autor.nome })
-    setExcluir(null)
-    await carregar()
+    setErro('')
+    try {
+      await dceApi.excluirOficial(excluir.id, { id: autor.id, nome: autor.nome })
+      setExcluir(null)
+      await carregar()
+    } catch (err) {
+      setErro(err instanceof Error ? err.message : 'Não foi possível excluir o oficial.')
+    }
   }
 
   const concederMedalha = async () => {
@@ -171,11 +185,14 @@ export default function Oficiais() {
                   <tr key={o.id}>
                     <td>
                       <div className="flex items-center gap-3">
-                        <span className="grid h-9 w-9 place-items-center rounded-md bg-navy-950 font-display text-xs text-gold-300">
-                          {iniciais(o.nome)}
-                        </span>
+                        <Avatar nome={o.nome} fotoUrl={o.fotoUrl} size={36} />
                         <div>
-                          <p className="font-medium text-white">{o.nome}</p>
+                          <p className="font-medium text-white">
+                            {o.nome}
+                            {o.medalhas && o.medalhas.length > 0 && (
+                              <span className="ml-2 text-[10px] text-gold-400">★ {o.medalhas.length}</span>
+                            )}
+                          </p>
                           <p className="text-xs text-slate-500">{o.email}</p>
                         </div>
                       </div>
@@ -250,7 +267,7 @@ export default function Oficiais() {
       >
         <div className="space-y-4">
           <Field label="Nível de Acesso">
-            <select value={nivel} onChange={(e) => setNivel(Number(e.target.value) as NivelAcesso)} className="dce-input">
+            <select value={nivel} onChange={(e) => alterarNivel(Number(e.target.value) as NivelAcesso)} className="dce-input">
               <option value={3}>Nível 3 — Praças e Graduações</option>
               <option value={2}>Nível 2 — Oficialidade e Supervisão</option>
               <option value={1}>Nível 1 — Comando / Staff</option>

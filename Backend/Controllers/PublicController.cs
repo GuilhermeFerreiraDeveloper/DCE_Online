@@ -1,4 +1,5 @@
 using DCE.Api.Data;
+using DCE.Api.Exceptions;
 using DCE.Api.Models;
 using DCE.Api.Models.Dtos;
 using DCE.Api.Services;
@@ -44,24 +45,23 @@ public class PublicController : ControllerBase
 
     [HttpPost("recrutamento")]
     [AllowAnonymous]
-    public async Task<ActionResult> Recrutar(RecrutamentoDto dto)
+    public async Task<ActionResult> Recrutar([FromBody] RecrutamentoDto dto)
     {
-        // Usa o serviço de auth para criar o oficial como pendente
-        var oficial = new Oficial
-        {
-            Passaporte = dto.Passaporte,
-            Nome = dto.Nome,
-            Email = dto.Email,
-            RespostasEdital = dto.RespostasEdital,
-            DivisaoPretendida = dto.DivisaoPretendida,
-            SenhaHash = BCrypt.Net.BCrypt.HashPassword(dto.Senha),
-            StatusConta = StatusConta.Pendente,
-            CriadoEm = DateTime.UtcNow
-        };
-
-        _context.Oficiais.Add(oficial);
-        await _context.SaveChangesAsync();
-
+        await _auth.RecrutarAsync(dto);
         return Ok(new { message = "Candidatura enviada com sucesso. Aguarde a análise do Comando." });
+    }
+
+    /// <summary>Verifica a autenticidade de um documento emitido pelo número de protocolo.</summary>
+    [HttpGet("documentos/{protocolo}")]
+    [AllowAnonymous]
+    public async Task<ActionResult<DocumentoEmitidoDto>> ValidarDocumento(string protocolo)
+    {
+        var alvo = protocolo.Trim().ToUpperInvariant();
+        var doc = await _context.DocumentosEmitidos
+            .AsNoTracking()
+            .FirstOrDefaultAsync(d => d.Protocolo.ToUpper() == alvo)
+            ?? throw AppException.NaoEncontrado("Protocolo de documento não encontrado.");
+
+        return Ok(DtoMapper.ParaDto(doc));
     }
 }

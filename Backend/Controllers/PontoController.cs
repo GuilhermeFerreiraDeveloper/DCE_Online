@@ -1,4 +1,5 @@
 using DCE.Api.Data;
+using DCE.Api.Exceptions;
 using DCE.Api.Extensions;
 using DCE.Api.Models;
 using DCE.Api.Models.Dtos;
@@ -9,7 +10,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace DCE.Api.Controllers;
 
-[Authorize]
+[Authorize(Policy = "Operacional")]
 [ApiController]
 [Route("api/[controller]")]
 public class PontoController : ControllerBase
@@ -21,16 +22,28 @@ public class PontoController : ControllerBase
         _context = context;
     }
 
+    [HttpGet("meu-ativo")]
+    public async Task<ActionResult<RegistroPontoDto?>> GetMeuAtivo()
+    {
+        var oficialId = User.GetId();
+        var ponto = await _context.RegistrosPonto
+            .AsNoTracking()
+            .Include(p => p.Oficial)
+            .FirstOrDefaultAsync(p => p.OficialId == oficialId && p.Saida == null);
+
+        return Ok(ponto is null ? null : DtoMapper.ParaDto(ponto));
+    }
+
     [HttpPost("iniciar")]
     public async Task<ActionResult<RegistroPontoDto>> IniciarPonto()
     {
         var oficialId = User.GetId();
-        
-        // Verifica se já tem um ponto aberto
+
         var aberto = await _context.RegistrosPonto
             .FirstOrDefaultAsync(p => p.OficialId == oficialId && p.Saida == null);
 
-        if (aberto != null) return BadRequest("Você já possui um plantão ativo.");
+        if (aberto != null)
+            throw AppException.Conflito("Você já possui um plantão ativo.");
 
         var ponto = new RegistroPonto
         {
@@ -49,14 +62,13 @@ public class PontoController : ControllerBase
     public async Task<ActionResult<RegistroPontoDto>> EncerrarPonto()
     {
         var oficialId = User.GetId();
-        
-        var ponto = await _context.RegistrosPonto
-            .FirstOrDefaultAsync(p => p.OficialId == oficialId && p.Saida == null);
 
-        if (ponto == null) return BadRequest("Nenhum plantão ativo encontrado.");
+        var ponto = await _context.RegistrosPonto
+            .FirstOrDefaultAsync(p => p.OficialId == oficialId && p.Saida == null)
+            ?? throw AppException.Validacao("Nenhum plantão ativo encontrado.");
 
         ponto.Saida = DateTime.UtcNow;
-        ponto.DuracaoMinutos = (int)(ponto.Saida.Value - ponto.Entrada).TotalMinutes;
+        ponto.DuracaoMinutos = Math.Max(0, (int)(ponto.Saida.Value - ponto.Entrada).TotalMinutes);
 
         await _context.SaveChangesAsync();
 
@@ -68,6 +80,7 @@ public class PontoController : ControllerBase
     public async Task<ActionResult<IEnumerable<RegistroPontoDto>>> GetAtivos()
     {
         var ativos = await _context.RegistrosPonto
+            .AsNoTracking()
             .Include(p => p.Oficial)
             .Where(p => p.Saida == null)
             .OrderByDescending(p => p.Entrada)
@@ -79,10 +92,10 @@ public class PontoController : ControllerBase
     [HttpGet("ranking")]
     public async Task<ActionResult<IEnumerable<RankingPontoDto>>> GetRanking()
     {
-        // Ranking dos últimos 7 dias
         var umaSemanaAtras = DateTime.UtcNow.AddDays(-7);
 
         var ranking = await _context.RegistrosPonto
+            .AsNoTracking()
             .Include(p => p.Oficial)
             .Where(p => p.Entrada >= umaSemanaAtras && p.Saida != null)
             .GroupBy(p => new { p.OficialId, p.Oficial!.Nome, p.Oficial!.Patente })

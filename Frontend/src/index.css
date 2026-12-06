@@ -124,3 +124,30 @@
   .stagger-4 { animation-delay: 0.24s; }
   .stagger-5 { animation-delay: 0.3s; }
 }
+
+@media print {
+  body {
+    background: #ffffff !important;
+    background-image: none !important;
+    color: #0f172a !important;
+  }
+
+  body * {
+    visibility: hidden !important;
+  }
+
+  #documento-oficial,
+  #documento-oficial * {
+    visibility: visible !important;
+  }
+
+  #documento-oficial {
+    position: fixed !important;
+    inset: 0 !important;
+    width: 100% !important;
+    margin: 0 !important;
+    padding: 24px !important;
+    box-shadow: none !important;
+    background: #ffffff !important;
+  }
+}

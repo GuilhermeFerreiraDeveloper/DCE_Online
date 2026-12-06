@@ -211,6 +211,7 @@ export default function Dashboard() {
         aberto={!!ocorrencia}
         onFechar={() => setOcorrencia(null)}
         onSalvo={carregar}
+        permitirRegimeDisciplinar={podeBaixa}
       />
       <BaixaModal detento={baixa} aberto={!!baixa} onFechar={() => setBaixa(null)} onSalvo={carregar} />
     </div>

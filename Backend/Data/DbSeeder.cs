@@ -81,7 +81,7 @@ public static class DbSeeder
             var comando = db.Oficiais.First(o => o.NivelAcesso == 1);
             var nivel2 = db.Oficiais.FirstOrDefault(o => o.NivelAcesso == 2) ?? comando;
 
-            Detento Criar(string passaporte, string nome, int[] artigoIds, string policial, StatusPrisao status, NivelPericulosidade nivel, int diasAtras)
+            Detento Criar(string passaporte, string nome, int[] artigoIds, string policial, StatusPrisao status, NivelPericulosidade nivel, int diasAtras, decimal? recompensa = null, bool destaqueProcurado = false)
             {
                 var artigos = db.CodigoPenal.Where(a => artigoIds.Contains(a.Id)).ToList();
                 var crimes = artigos.Select(a => new CrimeCometido
@@ -109,6 +109,8 @@ public static class DbSeeder
                     ValorMultaTotal = crimes.Sum(c => c.ValorMulta),
                     ExigeTornozeleira = crimes.Any(c => c.Tornozeleira),
                     PermiteFianca = crimes.All(c => c.PermiteFianca),
+                    Recompensa = recompensa,
+                    DestaqueProcurado = destaqueProcurado,
                     StatusPrisao = status,
                     PolicialCondutor = policial,
                     OficialRegistrouId = nivel2.Id,
@@ -121,7 +123,7 @@ public static class DbSeeder
             db.Detentos.AddRange(
                 Criar("2001", "Carlos Andrade", new[] { 3, 5 }, "PM — 3º Batalhão", StatusPrisao.EmCustodia, NivelPericulosidade.Alto, 20),
                 Criar("2002", "Fernanda Lopes", new[] { 1, 8 }, "PC — Divisão de Furtos", StatusPrisao.EmCustodia, NivelPericulosidade.Baixo, 4),
-                Criar("2004", "Bruna Carvalho", new[] { 4 }, "PC — Anti-Sequestro", StatusPrisao.Foragido, NivelPericulosidade.Alto, 55));
+                Criar("2004", "Bruna Carvalho", new[] { 4 }, "PC — Anti-Sequestro", StatusPrisao.Foragido, NivelPericulosidade.Alto, 55, 15000m, true));
 
             db.SaveChanges();
         }

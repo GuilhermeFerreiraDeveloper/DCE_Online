@@ -11,6 +11,7 @@ import {
   ArrowLeft
 } from 'lucide-react'
 import { PublicHeader } from '@/components/layout/PublicHeader'
+import { DemoBanner } from '@/components/layout/DemoBanner'
 import { dceApi } from '@/services/api'
 import { InlineError, InlineSuccess } from '@/components/ui/Feedback'
 
@@ -38,6 +39,10 @@ export default function Edital() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
+    if (form.senha.length < 6) {
+      setFeedback({ type: 'error', message: 'A senha deve ter no mínimo 6 caracteres.' })
+      return
+    }
     setEnviando(true)
     setFeedback(null)
 
@@ -45,8 +50,8 @@ export default function Edital() {
       await dceApi.recrutamento(form)
       setFeedback({ type: 'success', message: 'Candidatura enviada com sucesso! O Comando analisará seu perfil.' })
       setTimeout(() => navigate('/'), 3000)
-    } catch (err: any) {
-      setFeedback({ type: 'error', message: err.message || 'Erro ao enviar candidatura.' })
+    } catch (err: unknown) {
+      setFeedback({ type: 'error', message: err instanceof Error ? err.message : 'Erro ao enviar candidatura.' })
     } finally {
       setEnviando(false)
     }
@@ -55,6 +60,7 @@ export default function Edital() {
   return (
     <div className="min-h-screen bg-navy-950 text-slate-200">
       <PublicHeader />
+      <DemoBanner />
 
       <div className="mx-auto max-w-4xl px-4 py-12">
         <Link to="/" className="mb-8 inline-flex items-center gap-2 text-sm text-slate-500 hover:text-gold-400">
@@ -173,6 +179,7 @@ export default function Edital() {
                 <label className="mb-1.5 block text-xs font-bold uppercase text-slate-500">Senha de Acesso</label>
                 <input 
                   required
+                  minLength={6}
                   type="password"
                   className="w-full rounded border border-white/10 bg-navy-950 px-4 py-2 text-white outline-none focus:border-gold-500/50"
                   placeholder="Mínimo 6 caracteres"

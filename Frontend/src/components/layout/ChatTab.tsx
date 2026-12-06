@@ -10,6 +10,7 @@ export function ChatTab() {
   const [mensagens, setMensagens] = useState<ChatMessage[]>([])
   const [ativos, setAtivos] = useState<RegistroPonto[]>([])
   const [novaMsg, setNovaMsg] = useState('')
+  const [erro, setErro] = useState('')
   const chatEndRef = useRef<HTMLDivElement>(null)
 
   const carregar = async () => {
@@ -20,14 +21,15 @@ export function ChatTab() {
       ])
       setMensagens(msgs)
       setAtivos(emServico)
+      setErro('')
     } catch (err) {
-      console.error(err)
+      setErro(err instanceof Error ? err.message : 'Erro ao atualizar o chat.')
     }
   }
 
   useEffect(() => {
-    carregar()
-    const interval = setInterval(carregar, 5000) // Polling a cada 5s
+    void carregar()
+    const interval = setInterval(() => void carregar(), 5000) // Polling a cada 5s
     return () => clearInterval(interval)
   }, [])
 
@@ -40,11 +42,13 @@ export function ChatTab() {
     if (!novaMsg.trim()) return
     const msg = novaMsg
     setNovaMsg('')
+    setErro('')
     try {
       await dceApi.postChatMessage(msg)
-      carregar()
+      await carregar()
     } catch (err) {
-      console.error(err)
+      setNovaMsg(msg)
+      setErro(err instanceof Error ? err.message : 'Não foi possível enviar a mensagem.')
     }
   }
 
@@ -73,6 +77,7 @@ export function ChatTab() {
         </div>
 
         <form onSubmit={enviar} className="border-t border-white/5 p-3">
+          {erro && <p className="mb-2 text-xs text-red-400">{erro}</p>}
           <div className="flex gap-2">
             <input 
               value={novaMsg}

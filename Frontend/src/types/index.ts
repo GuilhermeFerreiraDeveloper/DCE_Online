@@ -289,3 +289,29 @@ export interface PenalCalcResult {
   valorFianca: number
   previsaoSoltura: Date
 }
+
+export type TipoDocumento = 'CERTIDAO' | 'ALVARA' | 'MANDADO'
+
+export interface ArquivoSalvo {
+  id: string
+  nomeOriginal: string
+  mimeType: string
+  tamanhoBytes: number
+  url: string
+  criadoEm: string
+}
+
+export interface DocumentoEmitido {
+  id: number
+  protocolo: string
+  tipo: TipoDocumento
+  detentoId: number | null
+  passaporteDetento: string
+  nomeDetento: string
+  statusSnapshot: string
+  resumo?: string | null
+  oficialEmissorId?: number | null
+  oficialEmissorNome: string
+  oficialEmissorPatente: string
+  criadoEm: string
+}

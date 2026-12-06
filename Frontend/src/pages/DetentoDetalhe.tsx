@@ -10,7 +10,6 @@ import {
   Gavel,
   History,
   Pencil,
-  Printer,
   ScrollText,
   Trash2,
   UserCog,
@@ -30,9 +29,9 @@ import { BaixaModal } from '@/components/detento/BaixaModal'
 import { EditarFichaModal } from '@/components/detento/EditarFichaModal'
 import { DocumentoModal } from '@/components/detento/DocumentoModal'
 import { TimelineDisciplinar } from '@/components/detento/TimelineDisciplinar'
-import { dceApi } from '@/services/api'
+import { dceApi, resolverMidiaUrl } from '@/services/api'
 import { useAuthStore } from '@/store/auth'
-import type { Detento, HistoricoComportamento, HistoricoFichas } from '@/types'
+import type { Detento, DocumentoEmitido, HistoricoComportamento, HistoricoFichas, TipoDocumento } from '@/types'
 import { formatBRL, formatDateTime, iniciais, mesesParaTexto, tempoRestante } from '@/utils/format'
 
 type Aba = 'ficha' | 'timeline' | 'historico'
@@ -53,10 +52,11 @@ export default function DetentoDetalhe() {
   const [editarAberta, setEditarAberta] = useState(false)
   const [excluirAberto, setExcluirAberto] = useState(false)
   const [docAberto, setDocAberto] = useState(false)
-  const [modalDocumento, setModalDocumentoState] = useState<{ tipo: 'CERTIDAO' | 'ALVARA' | 'MANDADO' } | null>(null)
+  const [modalDocumento, setModalDocumentoState] = useState<{ tipo: TipoDocumento; existente?: DocumentoEmitido } | null>(null)
+  const [documentos, setDocumentos] = useState<DocumentoEmitido[]>([])
   const [excluindo, setExcluindo] = useState(false)
 
-  const setModalDocumento = (config: { tipo: 'CERTIDAO' | 'ALVARA' | 'MANDADO' }) => {
+  const setModalDocumento = (config: { tipo: TipoDocumento; existente?: DocumentoEmitido }) => {
     setModalDocumentoState(config)
     setDocAberto(true)
   }
@@ -71,13 +71,18 @@ export default function DetentoDetalhe() {
     setCarregando(true)
     setErro('')
     try {
-      const [d, h] = await Promise.all([dceApi.obterDetento(Number(id)), dceApi.obterHistorico(Number(id))])
+      const [d, h, docs] = await Promise.all([
+        dceApi.obterDetento(Number(id)),
+        dceApi.obterHistorico(Number(id)),
+        dceApi.documentosDetento(Number(id)).catch(() => [] as DocumentoEmitido[]),
+      ])
       if (!d) {
         setErro('Detento não encontrado.')
         return
       }
       setDetento(d)
       setHistorico(h)
+      setDocumentos(docs)
       const hist = await dceApi.historicoFichas(d.passaporteDetento)
       setHistoricoFichas(hist)
     } catch {
@@ -126,9 +131,9 @@ export default function DetentoDetalhe() {
       {/* Cabeçalho */}
       <header className="dce-panel flex flex-col gap-5 p-5 lg:flex-row lg:items-center">
         <div className="flex items-center gap-4">
-          {detento.fotoUrl ? (
+          {resolverMidiaUrl(detento.fotoUrl) ? (
             <img
-              src={detento.fotoUrl}
+              src={resolverMidiaUrl(detento.fotoUrl) ?? undefined}
               alt={`Mugshot de ${detento.nomeDetento}`}
               className="h-24 w-24 shrink-0 rounded-md border border-white/10 object-cover grayscale"
             />
@@ -156,44 +161,38 @@ export default function DetentoDetalhe() {
       </header>
 
       {/* Ações */}
-      <div className="flex flex-wrap gap-2">
+      <div className="flex flex-wrap items-center gap-2">
         <button onClick={() => setOcorrenciaAberta(true)} className="dce-btn-secondary">
           <Gavel size={16} /> Registrar Ocorrência
-        </button>
-        <button onClick={() => setDocAberto(true)} className="dce-btn-secondary">
-          <Printer size={16} /> Gerar Documento
         </button>
         {podeEditar && (
           <button onClick={() => setEditarAberta(true)} className="dce-btn-secondary">
             <Pencil size={16} /> Editar Ficha
           </button>
         )}
-        {/* DOCUMENTOS */}
-        <div className="flex flex-wrap gap-4 pt-4 border-t border-white/5">
-          <button
-            onClick={() => setModalDocumento({ tipo: 'CERTIDAO' })}
-            className="dce-btn-secondary !px-4 !py-2 text-xs"
-          >
-            <FileCheck size={14} className="mr-2" />
-            Emitir Certidão
-          </button>
-          <button
-            onClick={() => setModalDocumento({ tipo: 'ALVARA' })}
-            className="dce-btn-secondary !px-4 !py-2 text-xs"
-            disabled={detento.statusPrisao !== 'EM_CUSTODIA'}
-          >
-            <Download size={14} className="mr-2" />
-            Alvará de Soltura
-          </button>
-          <button
-            onClick={() => setModalDocumento({ tipo: 'MANDADO' })}
-            className="dce-btn-secondary !px-4 !py-2 text-xs"
-            disabled={detento.statusPrisao !== 'FORAGIDO'}
-          >
-            <Gavel size={14} className="mr-2" />
-            Mandado de Custódia
-          </button>
-        </div>
+        <button
+          onClick={() => setModalDocumento({ tipo: 'CERTIDAO' })}
+          className="dce-btn-secondary"
+        >
+          <FileCheck size={16} />
+          Emitir Certidão
+        </button>
+        <button
+          onClick={() => setModalDocumento({ tipo: 'ALVARA' })}
+          className="dce-btn-secondary"
+          disabled={detento.statusPrisao === 'FORAGIDO'}
+        >
+          <Download size={16} />
+          Alvará de Soltura
+        </button>
+        <button
+          onClick={() => setModalDocumento({ tipo: 'MANDADO' })}
+          className="dce-btn-secondary"
+          disabled={detento.statusPrisao !== 'FORAGIDO'}
+        >
+          <Gavel size={16} />
+          Mandado de Custódia
+        </button>
 
         {podeBaixa && detento.statusPrisao === 'EM_CUSTODIA' && (
           <button onClick={() => setBaixaAberta(true)} className="dce-btn-primary">
@@ -292,6 +291,34 @@ export default function DetentoDetalhe() {
               </div>
             )}
           </section>
+
+          {documentos.length > 0 && (
+            <section className="dce-panel overflow-hidden">
+              <div className="border-b border-white/5 px-5 py-4">
+                <p className="dce-section-title">Documentos Emitidos e Salvos ({documentos.length})</p>
+              </div>
+              <div className="divide-y divide-white/5">
+                {documentos.map((d) => (
+                  <div key={d.id} className="flex flex-wrap items-center justify-between gap-3 px-5 py-3 text-xs">
+                    <div>
+                      <span className="font-mono font-bold text-gold-300">{d.protocolo}</span>
+                      <span className="ml-2 uppercase text-slate-300">{d.tipo}</span>
+                      <p className="mt-0.5 text-[11px] text-slate-500">
+                        Emitido por {d.oficialEmissorNome} em {formatDateTime(d.criadoEm)}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setModalDocumento({ tipo: d.tipo, existente: d })}
+                      className="dce-btn-ghost !py-1.5 text-xs"
+                    >
+                      <Download size={14} /> Visualizar / PDF
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </section>
+          )}
         </div>
       ) : aba === 'historico' ? (
         <HistoricoPrisoes historico={historicoFichas} idAtual={detento.id} />
@@ -326,6 +353,8 @@ export default function DetentoDetalhe() {
         }}
         oficial={oficial}
         tipo={modalDocumento?.tipo}
+        documentoExistente={modalDocumento?.existente}
+        onEmitido={(novoDoc) => setDocumentos((prev) => [novoDoc, ...prev])}
       />
 
       <Modal

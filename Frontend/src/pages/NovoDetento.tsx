@@ -18,7 +18,7 @@ import {
 import { Field } from '@/components/ui/Field'
 import { InlineError, Spinner } from '@/components/ui/Feedback'
 import { PenalCalculadora } from '@/components/detento/PenalCalculadora'
-import { dceApi } from '@/services/api'
+import { dceApi, resolverMidiaUrl } from '@/services/api'
 import { useAuthStore } from '@/store/auth'
 import { formatBRL, mesesParaTexto } from '@/utils/format'
 import type { CodigoPenalArtigo, NivelPericulosidade, VerificacaoPassaporte } from '@/types'
@@ -57,13 +57,18 @@ export default function NovoDetento() {
     })()
   }, [])
 
-  /** Lê um arquivo/imagem e converte para Base64 (data URL) para pré-visualização. */
+  /** Lê um arquivo/imagem e salva no banco (/api/arquivos) retornando a URL persistente. */
   const aplicarImagem = useCallback((arquivo: File) => {
     if (!arquivo.type.startsWith('image/')) return
     const leitor = new FileReader()
-    leitor.onload = () => {
+    leitor.onload = async () => {
       const resultado = String(leitor.result)
-      setForm((f) => ({ ...f, fotoUrl: resultado }))
+      try {
+        const salvo = await dceApi.salvarArquivo(resultado, arquivo.name || 'mugshot.png')
+        setForm((f) => ({ ...f, fotoUrl: salvo.url }))
+      } catch (err) {
+        setErro(err instanceof Error ? err.message : 'Não foi possível enviar a imagem para o banco.')
+      }
     }
     leitor.readAsDataURL(arquivo)
   }, [])
@@ -201,13 +206,12 @@ export default function NovoDetento() {
                   </div>
                 </Field>
 
-                <Field label="Órgão / Policial Condutor" hint="Preenchido automaticamente com o oficial logado.">
+                <Field label="Órgão / Policial Condutor" hint="Preenchido com o oficial logado (editável se conduzido por outro órgão).">
                   <input
                     value={form.policialCondutor}
                     onChange={(e) => setForm((f) => ({ ...f, policialCondutor: e.target.value }))}
                     className="dce-input"
                     placeholder="Ex.: PM — 3º Batalhão"
-                    readOnly
                   />
                 </Field>
 
@@ -270,8 +274,8 @@ export default function NovoDetento() {
                 >
                   <div className="flex flex-col gap-3 sm:flex-row">
                     <div className="grid h-28 w-24 shrink-0 place-items-center overflow-hidden rounded-md border border-white/10 bg-navy-950/60">
-                      {form.fotoUrl ? (
-                        <img src={form.fotoUrl} alt="Mugshot do detento" className="h-full w-full object-cover" />
+                      {resolverMidiaUrl(form.fotoUrl) ? (
+                        <img src={resolverMidiaUrl(form.fotoUrl) ?? undefined} alt="Mugshot do detento" className="h-full w-full object-cover" />
                       ) : (
                         <Image size={22} className="text-slate-600" />
                       )}

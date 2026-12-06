@@ -21,6 +21,8 @@ public class DceDbContext : DbContext
     public DbSet<ChatMessage> ChatMensagens => Set<ChatMessage>();
     public DbSet<MedalhaOficial> MedalhasOficiais => Set<MedalhaOficial>();
     public DbSet<RegistroPonto> RegistrosPonto => Set<RegistroPonto>();
+    public DbSet<ArquivoSalvo> Arquivos => Set<ArquivoSalvo>();
+    public DbSet<DocumentoEmitido> DocumentosEmitidos => Set<DocumentoEmitido>();
 
     protected override void OnModelCreating(ModelBuilder b)
     {
@@ -245,6 +247,57 @@ public class DceDbContext : DbContext
                 .WithMany(o => o.RegistrosPonto)
                 .HasForeignKey(x => x.OficialId)
                 .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        // ------------------------------- arquivos --------------------------------
+        b.Entity<ArquivoSalvo>(e =>
+        {
+            e.ToTable("arquivos");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.Id).HasColumnName("id");
+            e.Property(x => x.NomeOriginal).HasColumnName("nome_original").HasMaxLength(255).IsRequired();
+            e.Property(x => x.MimeType).HasColumnName("mime_type").HasMaxLength(100).IsRequired();
+            e.Property(x => x.TamanhoBytes).HasColumnName("tamanho_bytes").IsRequired();
+            e.Property(x => x.Dados).HasColumnName("dados").IsRequired();
+            e.Property(x => x.OficialId).HasColumnName("oficial_id");
+            e.Property(x => x.CriadoEm).HasColumnName("criado_em").IsRequired();
+
+            e.HasOne(x => x.Oficial)
+                .WithMany()
+                .HasForeignKey(x => x.OficialId)
+                .OnDelete(DeleteBehavior.SetNull);
+        });
+
+        // -------------------------- documentos_emitidos --------------------------
+        b.Entity<DocumentoEmitido>(e =>
+        {
+            e.ToTable("documentos_emitidos");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.Id).HasColumnName("id");
+            e.Property(x => x.Protocolo).HasColumnName("protocolo").HasMaxLength(64).IsRequired();
+            e.Property(x => x.Tipo).HasColumnName("tipo").HasMaxLength(20).IsRequired();
+            e.Property(x => x.DetentoId).HasColumnName("detento_id");
+            e.Property(x => x.PassaporteDetento).HasColumnName("passaporte_detento").HasMaxLength(32).IsRequired();
+            e.Property(x => x.NomeDetento).HasColumnName("nome_detento").HasMaxLength(120).IsRequired();
+            e.Property(x => x.StatusSnapshot).HasColumnName("status_snapshot").HasMaxLength(30).IsRequired();
+            e.Property(x => x.Resumo).HasColumnName("resumo");
+            e.Property(x => x.OficialEmissorId).HasColumnName("oficial_emissor_id");
+            e.Property(x => x.OficialEmissorNome).HasColumnName("oficial_emissor_nome").HasMaxLength(120).IsRequired();
+            e.Property(x => x.OficialEmissorPatente).HasColumnName("oficial_emissor_patente").HasMaxLength(60).IsRequired();
+            e.Property(x => x.CriadoEm).HasColumnName("criado_em").IsRequired();
+
+            e.HasIndex(x => x.Protocolo).IsUnique();
+            e.HasIndex(x => x.PassaporteDetento);
+
+            e.HasOne(x => x.Detento)
+                .WithMany()
+                .HasForeignKey(x => x.DetentoId)
+                .OnDelete(DeleteBehavior.SetNull);
+
+            e.HasOne(x => x.OficialEmissor)
+                .WithMany()
+                .HasForeignKey(x => x.OficialEmissorId)
+                .OnDelete(DeleteBehavior.SetNull);
         });
     }
 

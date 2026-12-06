@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { Camera, ClipboardPaste, KeyRound, Save, Trash2, Upload, UserCog, Award } from 'lucide-react'
 import { Field } from '@/components/ui/Field'
 import { InlineError, InlineSuccess } from '@/components/ui/Feedback'
-import { dceApi } from '@/services/api'
+import { dceApi, resolverMidiaUrl } from '@/services/api'
 import { useAuthStore } from '@/store/auth'
 import { iniciais, formatDateTime } from '@/utils/format'
 
@@ -21,14 +21,20 @@ export default function MinhaConta() {
   const [msgSenha, setMsgSenha] = useState('')
   const [erroSenha, setErroSenha] = useState('')
 
-  /** Lê um arquivo/imagem e converte para Base64 (data URL) para pré-visualização. */
+  /** Lê um arquivo/imagem, envia para o banco (/api/arquivos) e atualiza a pré-visualização. */
   const aplicarImagem = useCallback((arquivo: File) => {
     if (!arquivo.type.startsWith('image/')) return
     const leitor = new FileReader()
-    leitor.onload = () => {
-      setFotoPreview(String(leitor.result))
+    leitor.onload = async () => {
+      const dataUrl = String(leitor.result)
       setMsgFoto('')
       setErroFoto('')
+      try {
+        const salvo = await dceApi.salvarArquivo(dataUrl, arquivo.name || 'perfil.png')
+        setFotoPreview(salvo.url)
+      } catch (err) {
+        setErroFoto(err instanceof Error ? err.message : 'Não foi possível enviar a foto para o banco.')
+      }
     }
     leitor.readAsDataURL(arquivo)
   }, [])
@@ -119,8 +125,8 @@ export default function MinhaConta() {
               className="group relative h-32 w-32 shrink-0 overflow-hidden rounded-full border-2 border-gold-500/40 bg-navy-950"
               title="Alterar foto"
             >
-              {fotoPreview ? (
-                <img src={fotoPreview} alt="Foto de perfil" className="h-full w-full object-cover" />
+              {resolverMidiaUrl(fotoPreview) ? (
+                <img src={resolverMidiaUrl(fotoPreview) ?? undefined} alt="Foto de perfil" className="h-full w-full object-cover" />
               ) : (
                 <span className="grid h-full w-full place-items-center font-display text-4xl font-semibold text-gold-300">
                   {iniciais(oficial.nome)}

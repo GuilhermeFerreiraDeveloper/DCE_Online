@@ -98,8 +98,16 @@ public class DetentoService
 
     public async Task<DetentoDto> CriarAsync(CriarDetentoRequest req, int oficialId, string oficialNome)
     {
+        var passaporte = req.PassaporteDetento.Trim();
+        var jaPreso = await _db.Detentos
+            .AnyAsync(d => d.PassaporteDetento == passaporte && d.StatusPrisao == StatusPrisao.EmCustodia);
+
+        if (jaPreso)
+            throw AppException.Conflito("Este cidadão já possui uma ficha ativa (EM_CUSTODIA). Dê baixa antes de abrir nova entrada.");
+
+        var idsUnicos = req.ArtigoIds.Distinct().ToList();
         var artigos = await _db.CodigoPenal
-            .Where(a => req.ArtigoIds.Contains(a.Id))
+            .Where(a => idsUnicos.Contains(a.Id))
             .ToListAsync();
 
         if (artigos.Count == 0)
@@ -110,7 +118,7 @@ public class DetentoService
 
         var detento = new Detento
         {
-            PassaporteDetento = req.PassaporteDetento.Trim(),
+            PassaporteDetento = passaporte,
             NomeDetento = req.NomeDetento.Trim(),
             FotoUrl = string.IsNullOrWhiteSpace(req.FotoUrl) ? null : req.FotoUrl.Trim(),
             CrimesCometidos = calc.Crimes,
@@ -118,6 +126,8 @@ public class DetentoService
             ValorMultaTotal = calc.MultaTotal,
             ExigeTornozeleira = calc.ExigeTornozeleira,
             PermiteFianca = calc.PermiteFianca,
+            Recompensa = req.Recompensa,
+            DestaqueProcurado = req.DestaqueProcurado,
             StatusPrisao = StatusPrisao.EmCustodia,
             PolicialCondutor = string.IsNullOrWhiteSpace(req.PolicialCondutor) ? null : req.PolicialCondutor.Trim(),
             OficialRegistrouId = oficialId,
@@ -148,10 +158,19 @@ public class DetentoService
             d.PolicialCondutor = string.IsNullOrWhiteSpace(req.PolicialCondutor) ? null : req.PolicialCondutor.Trim();
         if (req.NivelPericulosidade is not null) d.NivelPericulosidade = req.NivelPericulosidade;
         if (req.StatusPrisao is not null) d.StatusPrisao = req.StatusPrisao.Value;
+        if (req.Recompensa is not null) d.Recompensa = req.Recompensa > 0 ? req.Recompensa : null;
+        if (req.DestaqueProcurado is not null) d.DestaqueProcurado = req.DestaqueProcurado.Value;
+
+        if (d.StatusPrisao != StatusPrisao.Foragido)
+        {
+            d.DestaqueProcurado = false;
+            d.Recompensa = null;
+        }
 
         if (req.ArtigoIds is { Count: > 0 })
         {
-            var artigos = await _db.CodigoPenal.Where(a => req.ArtigoIds.Contains(a.Id)).ToListAsync();
+            var idsUnicos = req.ArtigoIds.Distinct().ToList();
+            var artigos = await _db.CodigoPenal.Where(a => idsUnicos.Contains(a.Id)).ToListAsync();
             if (artigos.Count == 0)
                 throw AppException.Validacao("Nenhum artigo válido informado para recalcular a pena.");
 
@@ -201,12 +220,15 @@ public class DetentoService
     // --------------------- Comportamento / Solitária ---------------------------
 
     public async Task<HistoricoComportamentoDto?> RegistrarComportamentoAsync(
-        int detentoId, RegistrarComportamentoRequest req, int oficialId, string oficialNome)
+        int detentoId, RegistrarComportamentoRequest req, int oficialId, string oficialNome, int oficialNivel = 1)
     {
         var d = await _db.Detentos.FirstOrDefaultAsync(x => x.Id == detentoId)
             ?? throw AppException.NaoEncontrado("Detento não encontrado.");
 
         var emSolitaria = req.TipoRegistro == TipoRegistro.Solitaria || req.EmSolitaria;
+
+        if (emSolitaria && oficialNivel > 2)
+            throw AppException.AcessoNegado("Apenas Oficialidade e Comando (Níveis 1 e 2) podem encaminhar detentos à solitária.");
 
         var registro = new HistoricoComportamento
         {
@@ -262,7 +284,9 @@ public class DetentoService
 
         var atual = fichas[0];
         var ultimo = atual.Historicos.OrderByDescending(h => h.CriadoEm).FirstOrDefault();
-        var emSolitaria = atual.StatusPrisao == StatusPrisao.EmCustodia && ultimo?.EmSolitaria == true;
+        var emSolitaria = atual.StatusPrisao == StatusPrisao.EmCustodia
+            && ultimo?.EmSolitaria == true
+            && (ultimo.TerminoSolitaria is null || ultimo.TerminoSolitaria > DateTime.UtcNow);
 
         var statusBase = emSolitaria ? StatusPrisao.EmCustodia : atual.StatusPrisao;
         var statusAtual = statusBase == StatusPrisao.EmCustodia && atual.ExigeTornozeleira

@@ -31,6 +31,9 @@ public class OficiaisController : ControllerBase
     public async Task<ActionResult<List<OficialDto>>> Listar()
     {
         var lista = await _db.Oficiais
+            .AsNoTracking()
+            .Include(o => o.Medalhas)
+                .ThenInclude(m => m.ConcedidoPor)
             .OrderBy(o => o.NivelAcesso)
             .ThenBy(o => o.Nome)
             .ToListAsync();
@@ -120,8 +123,19 @@ public class OficiaisController : ControllerBase
     [HttpPut("{id:int}")]
     public async Task<ActionResult<OficialDto>> Atualizar(int id, [FromBody] AtualizarOficialRequest req)
     {
-        var oficial = await _db.Oficiais.FindAsync(id)
+        var oficial = await _db.Oficiais
+            .Include(o => o.Medalhas)
+                .ThenInclude(m => m.ConcedidoPor)
+            .FirstOrDefaultAsync(o => o.Id == id)
             ?? throw AppException.NaoEncontrado("Oficial não encontrado.");
+
+        if (id == OperadorId)
+        {
+            if (req.StatusConta is not null && req.StatusConta != StatusConta.Ativo)
+                throw AppException.Validacao("Você não pode bloquear a sua própria conta.");
+            if (req.NivelAcesso is not null && req.NivelAcesso != 1)
+                throw AppException.Validacao("Você não pode rebaixar o seu próprio nível de acesso.");
+        }
 
         if (req.Patente is not null) oficial.Patente = req.Patente.Trim();
         if (req.NivelAcesso is not null) oficial.NivelAcesso = req.NivelAcesso.Value;

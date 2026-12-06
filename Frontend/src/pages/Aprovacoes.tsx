@@ -71,8 +71,13 @@ export default function Aprovacoes() {
 
   const recusar = async (o: Oficial) => {
     if (!aprovador) return
-    await dceApi.recusarOficial(o.id, { id: aprovador.id, nome: aprovador.nome })
-    await carregar()
+    setErro('')
+    try {
+      await dceApi.recusarOficial(o.id, { id: aprovador.id, nome: aprovador.nome })
+      await carregar()
+    } catch (err) {
+      setErro(err instanceof Error ? err.message : 'Não foi possível recusar a solicitação.')
+    }
   }
 
   return (

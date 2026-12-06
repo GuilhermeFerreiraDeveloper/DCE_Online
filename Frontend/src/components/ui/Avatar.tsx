@@ -1,4 +1,5 @@
 import { iniciais } from '@/utils/format'
+import { resolverMidiaUrl } from '@/services/api'
 
 interface AvatarProps {
   nome: string
@@ -11,10 +12,11 @@ interface AvatarProps {
 
 /** Foto de perfil circular do oficial; recorre às iniciais quando não há foto. */
 export function Avatar({ nome, fotoUrl, size = 36, className = '' }: AvatarProps) {
-  if (fotoUrl) {
+  const src = resolverMidiaUrl(fotoUrl)
+  if (src) {
     return (
       <img
-        src={fotoUrl}
+        src={src}
         alt={nome}
         style={{ width: size, height: size }}
         className={`shrink-0 rounded-full border border-gold-500/40 object-cover ${className}`}

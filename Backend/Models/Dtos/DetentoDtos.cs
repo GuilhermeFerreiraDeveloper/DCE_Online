@@ -47,6 +47,10 @@ public class CriarDetentoRequest
     public string? PolicialCondutor { get; set; }
 
     public NivelPericulosidade NivelPericulosidade { get; set; } = NivelPericulosidade.Baixo;
+
+    public decimal? Recompensa { get; set; }
+
+    public bool DestaqueProcurado { get; set; }
 }
 
 public class AtualizarDetentoRequest
@@ -65,6 +69,10 @@ public class AtualizarDetentoRequest
     public NivelPericulosidade? NivelPericulosidade { get; set; }
 
     public StatusPrisao? StatusPrisao { get; set; }
+
+    public decimal? Recompensa { get; set; }
+
+    public bool? DestaqueProcurado { get; set; }
 
     /// <summary>Se informado, recalcula os totais com base nestes artigos.</summary>
     public List<int>? ArtigoIds { get; set; }

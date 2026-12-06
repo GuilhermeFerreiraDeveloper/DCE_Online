@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
-import { Save } from 'lucide-react'
-import type { Detento, NivelPericulosidade, StatusPrisao } from '@/types'
+import { Check, Save } from 'lucide-react'
+import type { CodigoPenalArtigo, Detento, NivelPericulosidade, StatusPrisao } from '@/types'
 import { Modal } from '@/components/ui/Modal'
 import { Field } from '@/components/ui/Field'
 import { InlineError } from '@/components/ui/Feedback'
@@ -28,7 +28,11 @@ export function EditarFichaModal({ detento, aberto, onFechar, onSalvo }: Props) 
     policialCondutor: '',
     nivelPericulosidade: 'MODERADO' as NivelPericulosidade,
     statusPrisao: 'EM_CUSTODIA' as StatusPrisao,
+    destaqueProcurado: false,
+    recompensa: '',
   })
+  const [artigos, setArtigos] = useState<CodigoPenalArtigo[]>([])
+  const [artigoIds, setArtigoIds] = useState<number[]>([])
   const [erro, setErro] = useState('')
   const [salvando, setSalvando] = useState(false)
 
@@ -40,25 +44,47 @@ export function EditarFichaModal({ detento, aberto, onFechar, onSalvo }: Props) 
         policialCondutor: detento.policialCondutor ?? '',
         nivelPericulosidade: detento.nivelPericulosidade ?? 'MODERADO',
         statusPrisao: detento.statusPrisao,
+        destaqueProcurado: detento.destaqueProcurado,
+        recompensa: detento.recompensa != null ? String(detento.recompensa) : '',
       })
+      setArtigoIds(detento.crimesCometidos.map((c) => c.artigoId))
       setErro('')
+      dceApi.listarCodigoPenal().then(setArtigos).catch(() => {})
     }
   }, [aberto, detento])
 
   if (!detento || !oficial) return null
 
+  const toggleArtigo = (id: number) =>
+    setArtigoIds((ids) => (ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id]))
+
   const salvar = async () => {
     setErro('')
+    if (!form.nomeDetento.trim()) {
+      setErro('Informe o nome do detento.')
+      return
+    }
+    if (artigoIds.length === 0) {
+      setErro('Mantenha ao menos um artigo do código penal.')
+      return
+    }
+
     setSalvando(true)
     try {
+      const ehForagido = form.statusPrisao === 'FORAGIDO'
+      const recompensaNum = ehForagido && form.recompensa.trim() ? Number(form.recompensa) : null
+
       await dceApi.atualizarDetento(
         detento.id,
         {
-          nomeDetento: form.nomeDetento,
+          nomeDetento: form.nomeDetento.trim(),
           fotoUrl: form.fotoUrl.trim() || null,
           policialCondutor: form.policialCondutor.trim() || null,
           nivelPericulosidade: form.nivelPericulosidade,
           statusPrisao: form.statusPrisao,
+          destaqueProcurado: ehForagido ? form.destaqueProcurado : false,
+          recompensa: ehForagido && recompensaNum && recompensaNum > 0 ? recompensaNum : null,
+          artigoIds,
         },
         { id: oficial.id, nome: oficial.nome },
       )
@@ -77,6 +103,7 @@ export function EditarFichaModal({ detento, aberto, onFechar, onSalvo }: Props) 
       onFechar={onFechar}
       titulo="Editar Ficha"
       subtitulo={`ID ${detento.passaporteDetento}`}
+      larguraMax="max-w-2xl"
       footer={
         <>
           <button onClick={onFechar} className="dce-btn-ghost">
@@ -103,7 +130,7 @@ export function EditarFichaModal({ detento, aberto, onFechar, onSalvo }: Props) 
             value={form.fotoUrl}
             onChange={(e) => setForm((f) => ({ ...f, fotoUrl: e.target.value }))}
             className="dce-input text-xs"
-            placeholder="https://..."
+            placeholder="https://... ou /api/arquivos/..."
           />
         </Field>
         <Field label="Órgão / Policial Condutor">
@@ -139,6 +166,64 @@ export function EditarFichaModal({ detento, aberto, onFechar, onSalvo }: Props) 
             </select>
           </Field>
         </div>
+
+        {form.statusPrisao === 'FORAGIDO' && (
+          <div className="grid gap-4 rounded-md border border-orange-500/25 bg-orange-500/5 p-3 sm:grid-cols-2">
+            <label className="flex items-center gap-2 text-sm text-orange-200">
+              <input
+                type="checkbox"
+                checked={form.destaqueProcurado}
+                onChange={(e) => setForm((f) => ({ ...f, destaqueProcurado: e.target.checked }))}
+                className="h-4 w-4 accent-[#c9a227]"
+              />
+              Destacar em "Mais Procurados"
+            </label>
+            <Field label="Recompensa ($)">
+              <input
+                type="number"
+                min={0}
+                step="100"
+                value={form.recompensa}
+                onChange={(e) => setForm((f) => ({ ...f, recompensa: e.target.value }))}
+                className="dce-input"
+                placeholder="Ex.: 15000"
+              />
+            </Field>
+          </div>
+        )}
+
+        {artigos.length > 0 && (
+          <Field label="Artigos Cometidos (recalcula pena e multa)">
+            <div className="grid max-h-48 gap-2 overflow-y-auto rounded border border-white/10 bg-navy-950/50 p-2 sm:grid-cols-2">
+              {artigos.map((a) => {
+                const marcado = artigoIds.includes(a.id)
+                return (
+                  <button
+                    key={a.id}
+                    type="button"
+                    onClick={() => toggleArtigo(a.id)}
+                    className={`flex items-center gap-2 rounded border px-2.5 py-2 text-left text-xs transition ${
+                      marcado
+                        ? 'border-gold-500/50 bg-gold-500/10 text-white'
+                        : 'border-white/5 bg-white/[0.02] text-slate-400 hover:border-white/15'
+                    }`}
+                  >
+                    <span
+                      className={`grid h-4 w-4 shrink-0 place-items-center rounded border ${
+                        marcado ? 'border-gold-500 bg-gold-500 text-navy-950' : 'border-white/20 text-transparent'
+                      }`}
+                    >
+                      <Check size={11} />
+                    </span>
+                    <span className="truncate">
+                      <span className="font-mono text-gold-300">{a.artigo}</span> · {a.crime}
+                    </span>
+                  </button>
+                )
+              })}
+            </div>
+          </Field>
+        )}
       </div>
     </Modal>
   )

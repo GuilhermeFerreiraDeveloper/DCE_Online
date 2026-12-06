@@ -1,6 +1,7 @@
 import type {
   CodigoPenalArtigo,
   Detento,
+  DocumentoEmitido,
   Estatisticas,
   FichaPublica,
   HistoricoComportamento,
@@ -8,6 +9,7 @@ import type {
   LogAuditoria,
   NivelPericulosidade,
   Oficial,
+  TipoDocumento,
   VerificacaoPassaporte,
   Aviso,
   ChatMessage,
@@ -42,10 +44,11 @@ interface DemoDB {
   chat: ChatMessage[]
   ponto: RegistroPonto[]
   medalhas: Medalha[]
+  documentos: DocumentoEmitido[]
 }
 
 const STORAGE_KEY = 'dce_demo_db_v1'
-const LATENCY = 220
+const LATENCY = 180
 
 function seed(): DemoDB {
   return {
@@ -59,6 +62,7 @@ function seed(): DemoDB {
     chat: [],
     ponto: [],
     medalhas: [],
+    documentos: [],
   }
 }
 
@@ -67,7 +71,11 @@ let db: DemoDB = load()
 function load(): DemoDB {
   try {
     const raw = localStorage.getItem(STORAGE_KEY)
-    if (raw) return JSON.parse(raw) as DemoDB
+    if (raw) {
+      const parsed = JSON.parse(raw) as Partial<DemoDB>
+      const base = seed()
+      return { ...base, ...parsed, documentos: parsed.documentos ?? [] }
+    }
   } catch {
     /* ignora e re-semeia */
   }
@@ -92,6 +100,16 @@ export function resetDemoDB() {
 
 function delay<T>(value: T): Promise<T> {
   return new Promise((resolve) => setTimeout(() => resolve(value), LATENCY))
+}
+
+function oficialAtual(): Oficial {
+  try {
+    const raw = localStorage.getItem('dce_user')
+    if (raw) return JSON.parse(raw) as Oficial
+  } catch {
+    /* fallback */
+  }
+  return db.oficiais[0]
 }
 
 function nomeOficial(id: number | null): string | null {
@@ -119,8 +137,21 @@ function registrarLog(
   db.logs = db.logs.slice(0, 200)
 }
 
+function solitariaAtiva(d: Detento): boolean {
+  if (d.statusPrisao !== 'EM_CUSTODIA' || !d.emSolitaria) return false
+  if (!d.terminoSolitaria) return true
+  return new Date(d.terminoSolitaria).getTime() > Date.now()
+}
+
 function enriquecer(d: Detento): Detento {
-  return { ...d, oficialRegistrouNome: nomeOficial(d.oficialRegistrouId) }
+  const emSolitaria = solitariaAtiva(d)
+  return {
+    ...d,
+    emSolitaria,
+    motivoSolitaria: emSolitaria ? d.motivoSolitaria ?? null : null,
+    terminoSolitaria: emSolitaria ? d.terminoSolitaria ?? null : null,
+    oficialRegistrouNome: nomeOficial(d.oficialRegistrouId),
+  }
 }
 
 // ----------------------------- Autenticação --------------------------------
@@ -140,12 +171,20 @@ export async function demoLogin(identificador: string, senha: string) {
   return { token: `demo.${oficial.id}.${Date.now()}`, oficial }
 }
 
+export async function demoMe(): Promise<Oficial> {
+  const atual = oficialAtual()
+  const found = db.oficiais.find((o) => o.id === atual.id) ?? atual
+  return delay({ ...found })
+}
+
 export async function demoRegister(payload: {
   passaporte: string
   nome: string
   email: string
   departamento: string
   senha: string
+  respostasEdital?: string
+  divisaoPretendida?: string
 }) {
   const passaporte = payload.passaporte.trim()
   const email = payload.email.trim().toLowerCase()
@@ -164,6 +203,8 @@ export async function demoRegister(payload: {
     nivelAcesso: 3,
     statusConta: 'PENDENTE',
     aprovadoPor: null,
+    respostasEdital: payload.respostasEdital ?? null,
+    divisaoPretendida: payload.divisaoPretendida ?? null,
     criadoEm: new Date().toISOString(),
     medalhas: [],
   }
@@ -173,7 +214,6 @@ export async function demoRegister(payload: {
   return delay({ ok: true })
 }
 
-/** Troca a senha do oficial autenticado (modo demonstração). */
 export async function demoAlterarSenha(
   oficial: Oficial,
   senhaAtual: string,
@@ -190,7 +230,6 @@ export async function demoAlterarSenha(
   return delay({ ok: true })
 }
 
-/** Atualiza a foto de perfil do oficial autenticado (modo demonstração). */
 export async function demoAtualizarPerfil(oficial: Oficial, fotoUrl: string | null): Promise<Oficial> {
   const alvo = db.oficiais.find((o) => o.passaporte === oficial.passaporte)
   if (!alvo) throw new DemoError('Oficial não encontrado.', 404)
@@ -208,7 +247,7 @@ export async function demoFichaPublica(passaporte: string): Promise<FichaPublica
 
   if (fichas.length === 0) return delay({ encontrado: false })
 
-  const atual = fichas[0]
+  const atual = enriquecer(fichas[0])
   const status = atual.emSolitaria ? 'EM_CUSTODIA' : atual.statusPrisao
   const statusAtual: FichaPublica['statusAtual'] =
     status === 'EM_CUSTODIA' && atual.exigeTornozeleira ? 'TORNOZELEIRA' : status
@@ -337,14 +376,22 @@ export async function demoCriarDetento(
     artigoIds: number[]
     policialCondutor: string
     nivelPericulosidade: NivelPericulosidade
+    recompensa?: number | null
+    destaqueProcurado?: boolean
   },
   oficial: { id: number; nome: string },
 ): Promise<Detento> {
-  const artigos = db.codigoPenal.filter((a) => payload.artigoIds.includes(a.id))
+  const passaporte = payload.passaporteDetento.trim()
+  if (db.detentos.some((d) => d.passaporteDetento === passaporte && d.statusPrisao === 'EM_CUSTODIA')) {
+    throw new DemoError('Este cidadão já possui uma ficha ativa (EM_CUSTODIA).', 409)
+  }
+
+  const ids = [...new Set(payload.artigoIds)]
+  const artigos = db.codigoPenal.filter((a) => ids.includes(a.id))
   const calc = calcularPena(artigos)
   const novo: Detento = {
     id: gerarId(),
-    passaporteDetento: payload.passaporteDetento.trim(),
+    passaporteDetento: passaporte,
     nomeDetento: payload.nomeDetento.trim(),
     fotoUrl: payload.fotoUrl,
     crimesCometidos: calc.crimes,
@@ -352,8 +399,8 @@ export async function demoCriarDetento(
     valorMultaTotal: calc.valorMultaTotal,
     exigeTornozeleira: calc.exigeTornozeleira,
     permiteFianca: calc.permiteFianca,
-    recompensa: null,
-    destaqueProcurado: false,
+    recompensa: payload.recompensa ?? null,
+    destaqueProcurado: payload.destaqueProcurado ?? false,
     statusPrisao: 'EM_CUSTODIA',
     policialCondutor: payload.policialCondutor,
     oficialRegistrouId: oficial.id,
@@ -376,12 +423,27 @@ export async function demoCriarDetento(
 
 export async function demoAtualizarDetento(
   id: number,
-  payload: Partial<Pick<Detento, 'nomeDetento' | 'fotoUrl' | 'policialCondutor' | 'nivelPericulosidade' | 'statusPrisao'>>,
+  payload: Partial<Detento> & { artigoIds?: number[] },
   oficial: { id: number; nome: string },
 ): Promise<Detento | null> {
   const d = db.detentos.find((x) => x.id === id)
   if (!d) return delay(null)
-  Object.assign(d, payload)
+  const { artigoIds, ...campos } = payload
+  Object.assign(d, campos)
+  if (d.statusPrisao !== 'FORAGIDO') {
+    d.destaqueProcurado = false
+    d.recompensa = null
+  }
+  if (artigoIds && artigoIds.length > 0) {
+    const artigos = db.codigoPenal.filter((a) => [...new Set(artigoIds)].includes(a.id))
+    const calc = calcularPena(artigos, new Date(d.dataEntrada))
+    d.crimesCometidos = calc.crimes
+    d.tempoTotalMeses = calc.tempoTotalMeses
+    d.valorMultaTotal = calc.valorMultaTotal
+    d.exigeTornozeleira = calc.exigeTornozeleira
+    d.permiteFianca = calc.permiteFianca
+    d.previsaoSoltura = calc.previsaoSoltura.toISOString()
+  }
   registrarLog(oficial, 'EDICAO_DETENTO', 'detentos', id, `Editou a ficha de ${d.nomeDetento}.`)
   persist()
   return delay(enriquecer(d))
@@ -580,7 +642,7 @@ export async function demoEstatisticas(): Promise<Estatisticas> {
     emCustodia: db.detentos.filter((d) => d.statusPrisao === 'EM_CUSTODIA').length,
     liberados: db.detentos.filter((d) => d.statusPrisao === 'LIBERADO').length,
     foragidos: db.detentos.filter((d) => d.statusPrisao === 'FORAGIDO').length,
-    emSolitaria: db.detentos.filter((d) => d.emSolitaria).length,
+    emSolitaria: db.detentos.filter((d) => solitariaAtiva(d)).length,
     exigeTornozeleira: db.detentos.filter((d) => d.exigeTornozeleira).length,
     oficiaisAtivos: db.oficiais.filter((o) => o.statusConta === 'ATIVO').length,
     oficiaisPendentes: db.oficiais.filter((o) => o.statusConta === 'PENDENTE').length,
@@ -601,15 +663,16 @@ export function demoPostAviso(payload: {
   imagemUrl?: string
   nivelUrgencia: string
 }): Promise<Aviso> {
+  const autor = oficialAtual()
   const novo: Aviso = {
     id: gerarId(),
-    autorId: 1,
-    autorNome: 'Comando Demo',
-    autorPatente: 'Diretor Geral',
+    autorId: autor.id,
+    autorNome: autor.nome,
+    autorPatente: autor.patente,
     titulo: payload.titulo,
     mensagem: payload.mensagem,
-    imagemUrl: payload.imagemUrl ?? null,
-    nivelUrgencia: payload.nivelUrgencia as any,
+    imagemUrl: payload.imagemUrl || null,
+    nivelUrgencia: payload.nivelUrgencia as Aviso['nivelUrgencia'],
     dataCriacao: new Date().toISOString(),
   }
   db.avisos.unshift(novo)
@@ -617,19 +680,24 @@ export function demoPostAviso(payload: {
   return delay(novo)
 }
 
-// --- Chat ---
+export function demoExcluirAviso(id: number): Promise<{ ok: boolean }> {
+  db.avisos = db.avisos.filter((a) => a.id !== id)
+  persist()
+  return delay({ ok: true })
+}
+
+// --- Chat (histórico preservado) ---
 export function demoChat(): Promise<ChatMessage[]> {
-  const hoje = new Date().toISOString().split('T')[0]
-  const mensagens = db.chat.filter((m) => m.dataEnvio.startsWith(hoje))
-  return delay(mensagens)
+  return delay([...db.chat].slice(-200))
 }
 
 export function demoPostChatMessage(mensagem: string): Promise<ChatMessage> {
+  const autor = oficialAtual()
   const novo: ChatMessage = {
     id: gerarId(),
-    oficialId: 1,
-    nomeOficial: 'Oficial Demo',
-    patente: 'Agente',
+    oficialId: autor.id,
+    nomeOficial: autor.nome,
+    patente: autor.patente,
     mensagem,
     dataEnvio: new Date().toISOString(),
   }
@@ -639,12 +707,21 @@ export function demoPostChatMessage(mensagem: string): Promise<ChatMessage> {
 }
 
 // --- Bate-Ponto ---
+export function demoMeuPontoAtivo(): Promise<RegistroPonto | null> {
+  const autor = oficialAtual()
+  const ponto = db.ponto.find((p) => p.oficialId === autor.id && !p.saida) ?? null
+  return delay(ponto)
+}
+
 export function demoIniciarPonto(): Promise<RegistroPonto> {
+  const autor = oficialAtual()
+  const aberto = db.ponto.find((p) => p.oficialId === autor.id && !p.saida)
+  if (aberto) throw new DemoError('Você já possui um plantão ativo.', 409)
   const novo: RegistroPonto = {
     id: gerarId(),
-    oficialId: 1,
-    nomeOficial: 'Oficial Demo',
-    patente: 'Agente',
+    oficialId: autor.id,
+    nomeOficial: autor.nome,
+    patente: autor.patente,
     entrada: new Date().toISOString(),
     saida: null,
     duracaoMinutos: null,
@@ -655,11 +732,13 @@ export function demoIniciarPonto(): Promise<RegistroPonto> {
 }
 
 export function demoEncerrarPonto(): Promise<RegistroPonto> {
-  const ponto = db.ponto.find((p) => p.oficialId === 1 && !p.saida)
-  if (!ponto) throw new Error('Nenhum ponto aberto')
+  const autor = oficialAtual()
+  const ponto = db.ponto.find((p) => p.oficialId === autor.id && !p.saida)
+  if (!ponto) throw new DemoError('Nenhum plantão ativo encontrado.', 400)
   ponto.saida = new Date().toISOString()
-  ponto.duracaoMinutos = Math.floor(
-    (new Date(ponto.saida).getTime() - new Date(ponto.entrada).getTime()) / 60000,
+  ponto.duracaoMinutos = Math.max(
+    0,
+    Math.floor((new Date(ponto.saida).getTime() - new Date(ponto.entrada).getTime()) / 60000),
   )
   persist()
   return delay(ponto)
@@ -670,10 +749,20 @@ export function demoPontoAtivos(): Promise<RegistroPonto[]> {
 }
 
 export function demoPontoRanking(): Promise<RankingPonto[]> {
-  const ranking: RankingPonto[] = [
-    { oficialId: 1, nomeOficial: 'Oficial Demo', patente: 'Agente', totalMinutos: 1200, totalTurnos: 5 },
-  ]
-  return delay(ranking)
+  const mapa = new Map<number, RankingPonto>()
+  for (const p of db.ponto.filter((x) => x.saida)) {
+    const atual = mapa.get(p.oficialId) ?? {
+      oficialId: p.oficialId,
+      nomeOficial: p.nomeOficial,
+      patente: p.patente,
+      totalMinutos: 0,
+      totalTurnos: 0,
+    }
+    atual.totalMinutos += p.duracaoMinutos ?? 0
+    atual.totalTurnos += 1
+    mapa.set(p.oficialId, atual)
+  }
+  return delay([...mapa.values()].sort((a, b) => b.totalMinutos - a.totalMinutos))
 }
 
 // --- Medalhas ---
@@ -681,14 +770,15 @@ export function demoConcederMedalha(
   oficialId: number,
   payload: { nomeMedalha: string; descricao: string; icone?: string },
 ): Promise<Medalha> {
+  const autor = oficialAtual()
   const nova: Medalha = {
     id: gerarId(),
     nomeMedalha: payload.nomeMedalha,
     descricao: payload.descricao,
     icone: payload.icone ?? null,
     dataConcessao: new Date().toISOString(),
-    concedidoPorNome: 'Comando Demo',
-    concedidoPorPatente: 'Diretor Geral',
+    concedidoPorNome: autor.nome,
+    concedidoPorPatente: autor.patente,
   }
   const oficial = db.oficiais.find((o) => o.id === oficialId)
   if (oficial) {
@@ -699,10 +789,74 @@ export function demoConcederMedalha(
   return delay(nova)
 }
 
+// --- Documentos Emitidos ---
+export function demoEmitirDocumento(payload: {
+  tipo: TipoDocumento
+  detentoId?: number | null
+  passaporteDetento: string
+  nomeDetento: string
+  statusSnapshot: string
+  resumo?: string | null
+}): Promise<DocumentoEmitido> {
+  const usuarioLogado = (() => {
+    try {
+      const raw = localStorage.getItem('dce_user')
+      return raw ? (JSON.parse(raw) as Oficial) : null
+    } catch {
+      return null
+    }
+  })()
+
+  const doc: DocumentoEmitido = {
+    id: gerarId(),
+    protocolo: `DCE-${new Date().toISOString().slice(0, 10).replace(/-/g, '')}-${Math.random()
+      .toString(36)
+      .slice(2, 8)
+      .toUpperCase()}`,
+    tipo: payload.tipo,
+    detentoId: payload.detentoId ?? null,
+    passaporteDetento: payload.passaporteDetento,
+    nomeDetento: payload.nomeDetento,
+    statusSnapshot: payload.statusSnapshot,
+    resumo: payload.resumo ?? null,
+    oficialEmissorId: usuarioLogado?.id ?? null,
+    oficialEmissorNome: usuarioLogado?.nome ?? 'Portal Público DCE',
+    oficialEmissorPatente: usuarioLogado?.patente ?? 'Consulta Pública',
+    criadoEm: new Date().toISOString(),
+  }
+  db.documentos.unshift(doc)
+  persist()
+  return delay(doc)
+}
+
+export function demoListarDocumentos(passaporte?: string): Promise<DocumentoEmitido[]> {
+  const lista = passaporte
+    ? db.documentos.filter((d) => d.passaporteDetento === passaporte.trim())
+    : db.documentos
+  return delay(lista.slice(0, 100))
+}
+
+export function demoDocumentosDetento(detentoId: number): Promise<DocumentoEmitido[]> {
+  const detento = db.detentos.find((d) => d.id === detentoId)
+  return delay(
+    db.documentos.filter(
+      (doc) => doc.detentoId === detentoId || (detento && doc.passaporteDetento === detento.passaporteDetento),
+    ),
+  )
+}
+
+export function demoValidarDocumento(protocolo: string): Promise<DocumentoEmitido> {
+  const alvo = protocolo.trim().toUpperCase()
+  const doc = db.documentos.find((d) => d.protocolo.toUpperCase() === alvo)
+  if (!doc) throw new DemoError('Protocolo de documento não encontrado.', 404)
+  return delay(doc)
+}
+
 // --- Foragidos ---
 export function demoForagidos(): Promise<Foragido[]> {
   const foragidos = db.detentos
-    .filter((d) => d.statusPrisao === 'FORAGIDO')
+    .filter((d) => d.statusPrisao === 'FORAGIDO' && d.destaqueProcurado)
+    .sort((a, b) => (b.recompensa ?? 0) - (a.recompensa ?? 0))
     .slice(0, 5)
     .map((d) => ({
       id: d.id,
@@ -710,7 +864,7 @@ export function demoForagidos(): Promise<Foragido[]> {
       nome: d.nomeDetento,
       fotoUrl: d.fotoUrl,
       crimes: d.crimesCometidos.map((c) => c.crime),
-      recompensa: (d as any).recompensa ?? 5000,
+      recompensa: d.recompensa,
     }))
   return delay(foragidos)
 }

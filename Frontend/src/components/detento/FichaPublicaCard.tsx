@@ -1,5 +1,6 @@
 import { CircleDot, ScanFace, ShieldCheck, ShieldX } from 'lucide-react'
 import type { FichaPublica } from '@/types'
+import { resolverMidiaUrl } from '@/services/api'
 import { PericulosidadeBadge, SolitariaTag } from '@/components/ui/Badges'
 import { formatBRL, formatDateTime, iniciais, mesesParaTexto } from '@/utils/format'
 
@@ -35,14 +36,15 @@ export function FichaPublicaCard({ ficha, passaporteBuscado }: Props) {
   }
 
   const status = STATUS_MAP[ficha.statusAtual ?? 'LIBERADO']
+  const fotoSrc = resolverMidiaUrl(ficha.fotoUrl)
 
   return (
     <div className="dce-panel animate-fade-up overflow-hidden">
       <div className="flex flex-col gap-4 border-b border-white/5 p-5 sm:flex-row sm:items-center">
         <div className="flex items-center gap-4">
-          {ficha.fotoUrl ? (
+          {fotoSrc ? (
             <img
-              src={ficha.fotoUrl}
+              src={fotoSrc}
               alt={`Mugshot de ${ficha.nome}`}
               className="h-20 w-20 shrink-0 rounded-md border border-white/10 object-cover grayscale"
             />

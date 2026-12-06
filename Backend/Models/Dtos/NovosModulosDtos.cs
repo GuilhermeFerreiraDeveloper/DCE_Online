@@ -76,8 +76,8 @@ public record RankingPontoDto(
 public record RecrutamentoDto(
     [Required, MaxLength(32)] string Passaporte,
     [Required, MaxLength(120)] string Nome,
-    [Required, MaxLength(160)] string Email,
-    [Required] string Senha,
+    [Required, EmailAddress, MaxLength(160)] string Email,
+    [Required, MinLength(6)] string Senha,
     [Required] string RespostasEdital,
     [Required, MaxLength(100)] string DivisaoPretendida
 );
@@ -90,4 +90,39 @@ public record ForagidoDto(
     string? FotoUrl,
     List<string> Crimes,
     decimal? Recompensa
+);
+
+// --- Arquivos salvos no banco ---
+public record ArquivoSalvoDto(
+    Guid Id,
+    string NomeOriginal,
+    string MimeType,
+    long TamanhoBytes,
+    string Url,
+    DateTime CriadoEm
+);
+
+// --- Documentos emitidos ---
+public record EmitirDocumentoRequest(
+    [Required, MaxLength(20)] string Tipo,
+    int? DetentoId,
+    [Required, MaxLength(32)] string PassaporteDetento,
+    [Required, MaxLength(120)] string NomeDetento,
+    [Required, MaxLength(30)] string StatusSnapshot,
+    string? Resumo
+);
+
+public record DocumentoEmitidoDto(
+    int Id,
+    string Protocolo,
+    string Tipo,
+    int? DetentoId,
+    string PassaporteDetento,
+    string NomeDetento,
+    string StatusSnapshot,
+    string? Resumo,
+    int? OficialEmissorId,
+    string OficialEmissorNome,
+    string OficialEmissorPatente,
+    DateTime CriadoEm
 );

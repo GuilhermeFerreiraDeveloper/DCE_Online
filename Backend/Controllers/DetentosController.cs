@@ -69,11 +69,10 @@ public class DetentosController : ControllerBase
         return Ok(new OkResponse());
     }
 
-    /// <summary>Registra ocorrência de comportamento / envio à solitária (Nível 1 e 2).</summary>
+    /// <summary>Registra ocorrência de comportamento (todos) ou envio à solitária (Nível 1 e 2).</summary>
     [HttpPost("{id:int}/comportamento")]
-    [Authorize(Policy = "Oficialidade")]
     public async Task<ActionResult<HistoricoComportamentoDto>> Comportamento(int id, [FromBody] RegistrarComportamentoRequest req)
-        => Ok(await _svc.RegistrarComportamentoAsync(id, req, OficialId, User.GetNome()));
+        => Ok(await _svc.RegistrarComportamentoAsync(id, req, OficialId, User.GetNome(), User.GetNivelAcesso()));
 
     [HttpGet("{id:int}/historico")]
     public async Task<ActionResult<List<HistoricoComportamentoDto>>> Historico(int id)

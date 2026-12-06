@@ -25,6 +25,7 @@ public class AuthService
 
         var oficial = await _db.Oficiais
             .Include(o => o.Medalhas)
+                .ThenInclude(m => m.ConcedidoPor)
             .FirstOrDefaultAsync(o => o.Passaporte == ident || o.Email.ToLower() == identLower);
 
         // Mesma mensagem para usuário inexistente e senha errada (evita enumeração de contas).
@@ -74,12 +75,43 @@ public class AuthService
         return new OkResponse();
     }
 
+    public async Task RecrutarAsync(RecrutamentoDto dto)
+    {
+        var passaporte = dto.Passaporte.Trim();
+        var email = dto.Email.Trim().ToLowerInvariant();
+
+        if (await _db.Oficiais.AnyAsync(o => o.Passaporte == passaporte))
+            throw AppException.Conflito("Já existe uma candidatura ou oficial com este Passaporte.");
+
+        if (await _db.Oficiais.AnyAsync(o => o.Email.ToLower() == email))
+            throw AppException.Conflito("Já existe uma candidatura ou oficial com este E-mail.");
+
+        _db.Oficiais.Add(new Oficial
+        {
+            Passaporte = passaporte,
+            Nome = dto.Nome.Trim(),
+            Email = email,
+            RespostasEdital = dto.RespostasEdital.Trim(),
+            DivisaoPretendida = dto.DivisaoPretendida.Trim(),
+            SenhaHash = BCrypt.Net.BCrypt.HashPassword(dto.Senha),
+            Patente = "Recruta",
+            Departamento = Departamentos.Dce,
+            NivelAcesso = 3,
+            StatusConta = StatusConta.Pendente,
+            CriadoEm = DateTime.UtcNow,
+        });
+
+        await _db.SaveChangesAsync();
+    }
+
     public async Task<OficialDto?> MeAsync(int oficialId)
     {
         var oficial = await _db.Oficiais
+            .AsNoTracking()
             .Include(o => o.Medalhas)
+                .ThenInclude(m => m.ConcedidoPor)
             .FirstOrDefaultAsync(o => o.Id == oficialId);
-            
+
         return oficial is null ? null : DtoMapper.ParaDto(oficial);
     }
 
@@ -102,7 +134,10 @@ public class AuthService
     /// <summary>Atualiza o próprio perfil (foto de rosto). Vazio remove a foto.</summary>
     public async Task<OficialDto> AtualizarPerfilAsync(int oficialId, AtualizarPerfilRequest req)
     {
-        var oficial = await _db.Oficiais.FindAsync(oficialId)
+        var oficial = await _db.Oficiais
+            .Include(o => o.Medalhas)
+                .ThenInclude(m => m.ConcedidoPor)
+            .FirstOrDefaultAsync(o => o.Id == oficialId)
             ?? throw AppException.NaoEncontrado("Oficial não encontrado.");
 
         oficial.FotoUrl = string.IsNullOrWhiteSpace(req.FotoUrl) ? null : req.FotoUrl.Trim();

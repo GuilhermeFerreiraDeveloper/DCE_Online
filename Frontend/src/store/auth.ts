@@ -1,6 +1,6 @@
 import { create } from 'zustand'
 import type { Oficial } from '@/types'
-import { dceApi, setAuthToken } from '@/services/api'
+import { ApiHttpError, dceApi, setAuthToken } from '@/services/api'
 import { useConnectionStore } from './connection'
 
 const TOKEN_KEY = 'dce_token'
@@ -13,6 +13,7 @@ interface AuthState {
   login: (identificador: string, senha: string) => Promise<void>
   logout: () => void
   restaurar: () => void
+  sincronizarSessao: () => Promise<void>
   atualizarOficial: (patch: Partial<Oficial>) => void
   podeNivel: (...niveis: number[]) => boolean
 }
@@ -38,6 +39,20 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     const t = localStorage.getItem(TOKEN_KEY)
     if (t) setAuthToken(t)
     set({ token: t, oficial: lerUsuario() })
+  },
+
+  sincronizarSessao: async () => {
+    const t = get().token
+    if (!t) return
+    try {
+      const atualizado = await dceApi.me()
+      localStorage.setItem(USER_KEY, JSON.stringify(atualizado))
+      set({ oficial: atualizado })
+    } catch (err) {
+      if (err instanceof ApiHttpError && (err.status === 401 || err.status === 403)) {
+        get().logout()
+      }
+    }
   },
 
   login: async (identificador, senha) => {

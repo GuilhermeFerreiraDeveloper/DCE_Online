@@ -1,8 +1,10 @@
+using System.Security.Claims;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using DCE.Api.Data;
 using DCE.Api.Middleware;
+using DCE.Api.Models;
 using DCE.Api.Models.Dtos;
 using DCE.Api.Services;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
@@ -12,11 +14,37 @@ using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi.Models;
 
 var builder = WebApplication.CreateBuilder(args);
+builder.Configuration.AddJsonFile("appsettings.Local.json", optional: true, reloadOnChange: true);
 var config = builder.Configuration;
 
+static string ResolverConnectionString(IConfiguration cfg)
+{
+    var raw = cfg.GetConnectionString("DefaultConnection");
+    if (string.IsNullOrWhiteSpace(raw))
+        raw = Environment.GetEnvironmentVariable("DATABASE_URL");
+
+    if (string.IsNullOrWhiteSpace(raw))
+        throw new InvalidOperationException("ConnectionStrings:DefaultConnection (ou DATABASE_URL) não configurada.");
+
+    if (raw.StartsWith("postgres://", StringComparison.OrdinalIgnoreCase) ||
+        raw.StartsWith("postgresql://", StringComparison.OrdinalIgnoreCase))
+    {
+        var uri = new Uri(raw);
+        var userInfo = uri.UserInfo.Split(':', 2);
+        var username = Uri.UnescapeDataString(userInfo[0]);
+        var password = userInfo.Length > 1 ? Uri.UnescapeDataString(userInfo[1]) : "";
+        var database = uri.AbsolutePath.TrimStart('/');
+        var port = uri.Port > 0 ? uri.Port : 5432;
+        return $"Host={uri.Host};Port={port};Database={database};Username={username};Password={password};SSL Mode=Require;Trust Server Certificate=true;";
+    }
+
+    return raw;
+}
+
 // --------------------------- Banco de dados (Npgsql) ---------------------------
+var connectionString = ResolverConnectionString(config);
 builder.Services.AddDbContext<DceDbContext>(options =>
-    options.UseNpgsql(config.GetConnectionString("DefaultConnection")));
+    options.UseNpgsql(connectionString));
 
 // ------------------------------- Controladores --------------------------------
 builder.Services.AddControllers().AddJsonOptions(o =>
@@ -55,7 +83,12 @@ builder.Services.AddScoped<DetentoService>();
 builder.Services.AddHostedService<ChatCleanupService>();
 
 // ------------------------------ Autenticação JWT ------------------------------
-var jwtKey = config["Jwt:Key"] ?? throw new InvalidOperationException("Jwt:Key não configurada.");
+var jwtKey = config["Jwt:Key"];
+if (string.IsNullOrWhiteSpace(jwtKey) || jwtKey.StartsWith("CONFIGURAR", StringComparison.OrdinalIgnoreCase))
+    jwtKey = Environment.GetEnvironmentVariable("JWT_SECRET");
+if (string.IsNullOrWhiteSpace(jwtKey))
+    throw new InvalidOperationException("Jwt:Key (ou JWT_SECRET) não configurada.");
+
 var jwtIssuer = config["Jwt:Issuer"] ?? "DCE.Api";
 var jwtAudience = config["Jwt:Audience"] ?? "DCE.Frontend";
 
@@ -75,6 +108,43 @@ builder.Services
             ClockSkew = TimeSpan.FromMinutes(1),
             NameClaimType = "nome",
             RoleClaimType = "nivel",
+        };
+
+        // Garante revogação imediata se a conta for bloqueada/excluída e sincroniza o nível atual do banco.
+        options.Events = new JwtBearerEvents
+        {
+            OnTokenValidated = async context =>
+            {
+                var uidRaw = context.Principal?.FindFirst("uid")?.Value;
+                if (!int.TryParse(uidRaw, out var uid))
+                {
+                    context.Fail("Token inválido.");
+                    return;
+                }
+
+                var db = context.HttpContext.RequestServices.GetRequiredService<DceDbContext>();
+                var oficial = await db.Oficiais.AsNoTracking().FirstOrDefaultAsync(o => o.Id == uid);
+
+                if (oficial is null || oficial.StatusConta != StatusConta.Ativo)
+                {
+                    context.Fail("Conta bloqueada, pendente ou inexistente.");
+                    return;
+                }
+
+                if (context.Principal?.Identity is ClaimsIdentity identity)
+                {
+                    void AtualizarClaim(string tipo, string valor)
+                    {
+                        var existente = identity.FindFirst(tipo);
+                        if (existente is not null) identity.RemoveClaim(existente);
+                        identity.AddClaim(new Claim(tipo, valor));
+                    }
+
+                    AtualizarClaim("nivel", oficial.NivelAcesso.ToString());
+                    AtualizarClaim("patente", oficial.Patente);
+                    AtualizarClaim("nome", oficial.Nome);
+                }
+            },
         };
     });
 
@@ -137,18 +207,21 @@ var app = builder.Build();
 // --------------------------------- Pipeline ----------------------------------
 app.UseMiddleware<ExceptionHandlingMiddleware>();
 
-app.UseSwagger();
-app.UseSwaggerUI(c =>
+if (app.Environment.IsDevelopment() || config.GetValue("Swagger:Enabled", false))
 {
-    c.SwaggerEndpoint("/swagger/v1/swagger.json", "DCE API v1");
-});
+    app.UseSwagger();
+    app.UseSwaggerUI(c =>
+    {
+        c.SwaggerEndpoint("/swagger/v1/swagger.json", "DCE API v1");
+    });
+}
 
 app.UseCors();
 app.UseAuthentication();
 app.UseAuthorization();
 app.MapControllers();
 
-// --------------------- Migração / seed (opcionais na inicialização) -----------
+// --------------------- Migração / seed (idempotente no boot) -----------------
 using (var scope = app.Services.CreateScope())
 {
     var logger = scope.ServiceProvider.GetRequiredService<ILoggerFactory>().CreateLogger("Startup");
@@ -156,14 +229,12 @@ using (var scope = app.Services.CreateScope())
 
     try
     {
-        if (config.GetValue("Database:AutoMigrate", false))
+        if (config.GetValue("Database:AutoMigrate", true))
         {
-            // Se existirem migrations geradas, aplica-as; caso contrário
-            // (projeto sem migrations) cria o schema direto a partir dos models.
             if (db.Database.GetMigrations().Any())
                 db.Database.Migrate();
-            else
-                db.Database.EnsureCreated();
+
+            SchemaMigrator.EnsureSchema(db);
         }
 
         if (config.GetValue("Database:AutoSeed", true))
@@ -173,7 +244,7 @@ using (var scope = app.Services.CreateScope())
     {
         logger.LogWarning(ex,
             "Não foi possível conectar ao banco para migração/seed. " +
-            "Verifique a connection string em appsettings.json (ConnectionStrings:DefaultConnection).");
+            "Verifique ConnectionStrings:DefaultConnection ou DATABASE_URL.");
     }
 }
 

@@ -95,7 +95,9 @@ public static class DtoMapper
     public static DetentoDto ParaDto(Detento d)
     {
         var ultimo = d.Historicos.OrderByDescending(h => h.CriadoEm).FirstOrDefault();
-        var emSolitaria = d.StatusPrisao == StatusPrisao.EmCustodia && ultimo?.EmSolitaria == true;
+        var emSolitaria = d.StatusPrisao == StatusPrisao.EmCustodia
+            && ultimo?.EmSolitaria == true
+            && (ultimo.TerminoSolitaria is null || ultimo.TerminoSolitaria > DateTime.UtcNow);
 
         return new DetentoDto
         {
@@ -130,5 +132,20 @@ public static class DtoMapper
         d.FotoUrl,
         d.CrimesCometidos.Select(c => c.Crime).ToList(),
         d.Recompensa
+    );
+
+    public static DocumentoEmitidoDto ParaDto(DocumentoEmitido doc) => new(
+        doc.Id,
+        doc.Protocolo,
+        doc.Tipo,
+        doc.DetentoId,
+        doc.PassaporteDetento,
+        doc.NomeDetento,
+        doc.StatusSnapshot,
+        doc.Resumo,
+        doc.OficialEmissorId,
+        doc.OficialEmissorNome,
+        doc.OficialEmissorPatente,
+        doc.CriadoEm
     );
 }

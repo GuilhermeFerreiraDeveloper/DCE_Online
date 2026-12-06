@@ -163,6 +163,40 @@ CREATE TABLE IF NOT EXISTS logs_auditoria (
 ); 
  
 CREATE INDEX IF NOT EXISTS ix_logs_criado_em ON logs_auditoria (criado_em DESC); 
+
+-- ---------------------------------------------------------------------------- 
+--  Tabela: arquivos (imagens/documentos binários)
+-- ---------------------------------------------------------------------------- 
+CREATE TABLE IF NOT EXISTS arquivos (
+    id            UUID PRIMARY KEY,
+    nome_original VARCHAR(255) NOT NULL,
+    mime_type     VARCHAR(100) NOT NULL,
+    tamanho_bytes BIGINT NOT NULL,
+    dados         BYTEA NOT NULL,
+    oficial_id    INTEGER REFERENCES oficiais(id) ON DELETE SET NULL,
+    criado_em     TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- ---------------------------------------------------------------------------- 
+--  Tabela: documentos_emitidos (Certidões, Alvarás, Mandados)
+-- ---------------------------------------------------------------------------- 
+CREATE TABLE IF NOT EXISTS documentos_emitidos (
+    id                      SERIAL PRIMARY KEY,
+    protocolo               VARCHAR(64) UNIQUE NOT NULL,
+    tipo                    VARCHAR(20) NOT NULL CHECK (tipo IN ('CERTIDAO', 'ALVARA', 'MANDADO')),
+    detento_id              INTEGER REFERENCES detentos(id) ON DELETE SET NULL,
+    passaporte_detento      VARCHAR(32) NOT NULL,
+    nome_detento            VARCHAR(120) NOT NULL,
+    status_snapshot         VARCHAR(30) NOT NULL,
+    resumo                  TEXT,
+    oficial_emissor_id      INTEGER REFERENCES oficiais(id) ON DELETE SET NULL,
+    oficial_emissor_nome    VARCHAR(120) NOT NULL,
+    oficial_emissor_patente VARCHAR(60) NOT NULL,
+    criado_em               TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS ix_documentos_passaporte ON documentos_emitidos (passaporte_detento);
+CREATE INDEX IF NOT EXISTS ix_documentos_protocolo  ON documentos_emitidos (protocolo);
  
 -- ============================================================================ 
 --  SEED — Código Penal 
@@ -221,6 +255,8 @@ INSERT INTO oficiais (id, passaporte, nome, email, senha_hash, patente, departam
     45, 20000.00, TRUE, FALSE, 'FORAGIDO', 'PC — Anti-Sequestro', 1, 
     NOW() - INTERVAL '55 days', NOW() - INTERVAL '10 days', 'ALTO') 
  ON CONFLICT (id) DO NOTHING; 
+
+UPDATE detentos SET destaque_procurado = TRUE, recompensa = 15000.00 WHERE id = 2004 AND recompensa IS NULL;
  
 -- ============================================================================ 
 --  Ajuste das sequências 
@@ -231,4 +267,6 @@ INSERT INTO oficiais (id, passaporte, nome, email, senha_hash, patente, departam
  SELECT setval(pg_get_serial_sequence('avisos', 'id'),       COALESCE((SELECT MAX(id) FROM avisos), 1)); 
  SELECT setval(pg_get_serial_sequence('chat_mensagens', 'id'), COALESCE((SELECT MAX(id) FROM chat_mensagens), 1)); 
  SELECT setval(pg_get_serial_sequence('medalhas_oficiais', 'id'), COALESCE((SELECT MAX(id) FROM medalhas_oficiais), 1)); 
- SELECT setval(pg_get_serial_sequence('registros_ponto', 'id'), COALESCE((SELECT MAX(id) FROM registros_ponto), 1)); 
+ SELECT setval(pg_get_serial_sequence('registros_ponto', 'id'), COALESCE((SELECT MAX(id) FROM registros_ponto), 1));
+ SELECT setval(pg_get_serial_sequence('documentos_emitidos', 'id'), COALESCE((SELECT MAX(id) FROM documentos_emitidos), 1));
+ SELECT setval(pg_get_serial_sequence('documentos_emitidos', 'id'), COALESCE((SELECT MAX(id) FROM documentos_emitidos), 1));

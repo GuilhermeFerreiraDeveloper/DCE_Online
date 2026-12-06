@@ -1,6 +1,8 @@
 import type {
+  ArquivoSalvo,
   CodigoPenalArtigo,
   Detento,
+  DocumentoEmitido,
   Estatisticas,
   FichaPublica,
   HistoricoComportamento,
@@ -9,6 +11,7 @@ import type {
   LoginResponse,
   NivelPericulosidade,
   Oficial,
+  TipoDocumento,
   VerificacaoPassaporte,
   Aviso,
   ChatMessage,
@@ -21,10 +24,19 @@ import { useConnectionStore } from '@/store/connection'
 import * as demo from './demoStore'
 
 const API_URL = (import.meta.env.VITE_API_URL ?? 'http://localhost:5080/api').replace(/\/$/, '')
+const API_ORIGIN = API_URL.replace(/\/api$/, '')
+const REQUEST_TIMEOUT_MS = 45000
 
 let authToken: string | null = null
 export function setAuthToken(token: string | null) {
   authToken = token
+}
+
+/** Resolve URLs relativas do backend (ex.: /api/arquivos/{id}) para a origem configurada da API. */
+export function resolverMidiaUrl(url?: string | null): string | null {
+  if (!url) return null
+  if (url.startsWith('/api/')) return `${API_ORIGIN}${url}`
+  return url
 }
 
 export class ApiHttpError extends Error {
@@ -42,30 +54,48 @@ async function http<T>(path: string, init: RequestInit = {}): Promise<T> {
   }
   if (authToken) headers.Authorization = `Bearer ${authToken}`
 
-  const res = await fetch(`${API_URL}${path}`, { ...init, headers })
-  const raw = await res.text()
-  const data = raw ? JSON.parse(raw) : null
+  const controller = new AbortController()
+  const timeoutId = window.setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS)
 
-  if (!res.ok) {
-    const msg = (data && (data.mensagem || data.erro || data.message)) || `Erro ${res.status}`
-    throw new ApiHttpError(msg, res.status)
+  try {
+    const res = await fetch(`${API_URL}${path}`, { ...init, headers, signal: controller.signal })
+    const raw = await res.text()
+    const data = raw ? JSON.parse(raw) : null
+
+    if (!res.ok) {
+      const msg = (data && (data.mensagem || data.erro || data.message)) || `Erro ${res.status}`
+      throw new ApiHttpError(msg, res.status)
+    }
+    return data as T
+  } finally {
+    window.clearTimeout(timeoutId)
   }
-  return data as T
 }
 
 /**
- * Executa a chamada real; se a API estiver inacessível (erro de rede),
- * ativa o MODO DEMONSTRAÇÃO e responde com os dados simulados.
- * Erros HTTP reais (401/403/400...) são propagados normalmente.
+ * Executa a chamada real; se o usuário estiver em sessão demo (`demo.*`) ou se
+ * a API estiver inacessível antes de autenticar, usa o Modo Demonstração.
+ * Sessões autenticadas na API real NÃO mascaram erros de rede com dados fictícios.
  */
 async function withFallback<T>(real: () => Promise<T>, fallback: () => Promise<T>): Promise<T> {
+  if (authToken && authToken.startsWith('demo.')) {
+    useConnectionStore.getState().setDemoMode(true)
+    return fallback()
+  }
+
   try {
     const result = await real()
     useConnectionStore.getState().setDemoMode(false)
+    useConnectionStore.getState().setMotivo(null)
     return result
   } catch (err) {
     if (err instanceof ApiHttpError) throw err
-    // Falha de rede / backend desligado → modo demonstração
+
+    // Se já está autenticado no servidor real, não grava nem lê dados falsos no localStorage.
+    if (authToken && !authToken.startsWith('demo.')) {
+      throw new Error('Servidor da API indisponível no momento. Verifique sua conexão e tente novamente.')
+    }
+
     useConnectionStore.getState().setDemoMode(true)
     useConnectionStore.getState().setMotivo('API .NET inacessível')
     return fallback()
@@ -80,6 +110,12 @@ export const dceApi = {
     withFallback(
       () => http<LoginResponse>('/auth/login', corpoJson({ identificador, senha })),
       () => demo.demoLogin(identificador, senha),
+    ),
+
+  me: (): Promise<Oficial> =>
+    withFallback(
+      () => http<Oficial>('/auth/me'),
+      () => demo.demoMe(),
     ),
 
   register: (payload: {
@@ -109,6 +145,21 @@ export const dceApi = {
       () => demo.demoAtualizarPerfil(oficial, payload.fotoUrl),
     ),
 
+  // --------------------------- Arquivos (Banco) ---------------------------
+  salvarArquivo: (dataUrl: string, nomeOriginal?: string): Promise<ArquivoSalvo> =>
+    withFallback(
+      () => http<ArquivoSalvo>('/arquivos', corpoJson({ dataUrl, nomeOriginal })),
+      () =>
+        Promise.resolve({
+          id: `demo-${Date.now()}`,
+          nomeOriginal: nomeOriginal ?? 'imagem.png',
+          mimeType: 'image/png',
+          tamanhoBytes: dataUrl.length,
+          url: dataUrl,
+          criadoEm: new Date().toISOString(),
+        }),
+    ),
+
   // --------------------------- Consulta pública ---------------------------
   fichaPublica: (passaporte: string): Promise<FichaPublica> =>
     withFallback(
@@ -132,7 +183,24 @@ export const dceApi = {
   }): Promise<{ message: string }> =>
     withFallback(
       () => http<{ message: string }>('/public/recrutamento', corpoJson(payload)),
-      () => Promise.resolve({ message: 'Candidatura enviada (Modo Demo)' }),
+      async () => {
+        await demo.demoRegister({
+          passaporte: payload.passaporte,
+          nome: payload.nome,
+          email: payload.email,
+          departamento: 'Departamento de Custódia do Estado',
+          senha: payload.senha,
+          respostasEdital: payload.respostasEdital,
+          divisaoPretendida: payload.divisaoPretendida,
+        })
+        return { message: 'Candidatura enviada com sucesso (Modo Demo).' }
+      },
+    ),
+
+  validarDocumento: (protocolo: string): Promise<DocumentoEmitido> =>
+    withFallback(
+      () => http<DocumentoEmitido>(`/public/documentos/${encodeURIComponent(protocolo)}`),
+      () => demo.demoValidarDocumento(protocolo),
     ),
 
   // -------------------------------- Detentos -------------------------------
@@ -168,6 +236,8 @@ export const dceApi = {
       artigoIds: number[]
       policialCondutor: string
       nivelPericulosidade: NivelPericulosidade
+      recompensa?: number | null
+      destaqueProcurado?: boolean
     },
     oficial: { id: number; nome: string },
   ): Promise<Detento> =>
@@ -178,7 +248,7 @@ export const dceApi = {
 
   atualizarDetento: (
     id: number,
-    payload: Partial<Detento>,
+    payload: Partial<Detento> & { artigoIds?: number[] },
     oficial: { id: number; nome: string },
   ): Promise<Detento | null> =>
     withFallback(
@@ -196,6 +266,32 @@ export const dceApi = {
     withFallback(
       () => http<{ ok: boolean }>(`/detentos/${id}`, { method: 'DELETE' }),
       () => demo.demoExcluirDetento(id, oficial),
+    ),
+
+  // ------------------------------ Documentos ------------------------------
+  emitirDocumento: (payload: {
+    tipo: TipoDocumento
+    detentoId?: number | null
+    passaporteDetento: string
+    nomeDetento: string
+    statusSnapshot: string
+    resumo?: string | null
+  }): Promise<DocumentoEmitido> =>
+    withFallback(
+      () => http<DocumentoEmitido>('/documentos', corpoJson(payload)),
+      () => demo.demoEmitirDocumento(payload),
+    ),
+
+  listarDocumentos: (passaporte?: string): Promise<DocumentoEmitido[]> =>
+    withFallback(
+      () => http<DocumentoEmitido[]>(passaporte ? `/documentos?passaporte=${encodeURIComponent(passaporte)}` : '/documentos'),
+      () => demo.demoListarDocumentos(passaporte),
+    ),
+
+  documentosDetento: (detentoId: number): Promise<DocumentoEmitido[]> =>
+    withFallback(
+      () => http<DocumentoEmitido[]>(`/documentos/detento/${detentoId}`),
+      () => demo.demoDocumentosDetento(detentoId),
     ),
 
   // --------------------- Comportamento / Solitária ------------------------
@@ -317,6 +413,12 @@ export const dceApi = {
       () => demo.demoPostAviso(payload),
     ),
 
+  excluirAviso: (id: number): Promise<{ ok: boolean }> =>
+    withFallback(
+      () => http<{ ok: boolean }>(`/avisos/${id}`, { method: 'DELETE' }),
+      () => demo.demoExcluirAviso(id),
+    ),
+
   // ----------------------------- Chat -----------------------------
   chat: (): Promise<ChatMessage[]> =>
     withFallback(
@@ -331,6 +433,12 @@ export const dceApi = {
     ),
 
   // ----------------------------- Bate-Ponto -----------------------------
+  meuPontoAtivo: (): Promise<RegistroPonto | null> =>
+    withFallback(
+      () => http<RegistroPonto | null>('/ponto/meu-ativo'),
+      () => demo.demoMeuPontoAtivo(),
+    ),
+
   iniciarPonto: (): Promise<RegistroPonto> =>
     withFallback(
       () => http<RegistroPonto>('/ponto/iniciar', { method: 'POST' }),
@@ -356,8 +464,11 @@ export const dceApi = {
     ),
 
   // ------------------------ Auditoria & Estatísticas ----------------------
-  listarAuditoria: (): Promise<LogAuditoria[]> =>
-    withFallback(() => http<LogAuditoria[]>('/auditoria'), () => demo.demoListarAuditoria()),
+  listarAuditoria: (pagina = 1, tamanho = 50): Promise<LogAuditoria[]> =>
+    withFallback(
+      () => http<LogAuditoria[]>(`/auditoria?pagina=${pagina}&tamanho=${tamanho}`),
+      () => demo.demoListarAuditoria(),
+    ),
 
   estatisticas: (): Promise<Estatisticas> =>
     withFallback(() => http<Estatisticas>('/estatisticas'), () => demo.demoEstatisticas()),

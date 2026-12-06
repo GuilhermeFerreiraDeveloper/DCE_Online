@@ -15,9 +15,10 @@ import {
 import { PublicHeader } from '@/components/layout/PublicHeader'
 import { DemoBanner } from '@/components/layout/DemoBanner'
 import { FichaPublicaCard } from '@/components/detento/FichaPublicaCard'
+import { DocumentoModal } from '@/components/detento/DocumentoModal'
 import { InlineError, Spinner } from '@/components/ui/Feedback'
-import { dceApi } from '@/services/api'
-import type { FichaPublica, Foragido } from '@/types'
+import { dceApi, resolverMidiaUrl } from '@/services/api'
+import type { DocumentoEmitido, FichaPublica, Foragido } from '@/types'
 
 const RECURSOS = [
   {
@@ -48,10 +49,31 @@ export default function Home() {
   const [ficha, setFicha] = useState<FichaPublica | null>(null)
   const [erro, setErro] = useState('')
   const [foragidos, setForagidos] = useState<Foragido[]>([])
+  const [docAberto, setDocAberto] = useState(false)
+  const [protocoloBusca, setProtocoloBusca] = useState('')
+  const [docValidado, setDocValidado] = useState<DocumentoEmitido | null>(null)
+  const [erroProtocolo, setErroProtocolo] = useState('')
+  const [validandoDoc, setValidandoDoc] = useState(false)
 
   useEffect(() => {
     dceApi.foragidos().then(setForagidos).catch(console.error)
   }, [])
+
+  const validarProtocolo = async (e: FormEvent) => {
+    e.preventDefault()
+    const alvo = protocoloBusca.trim()
+    if (!alvo) return
+    setValidandoDoc(true)
+    setErroProtocolo('')
+    setDocValidado(null)
+    try {
+      setDocValidado(await dceApi.validarDocumento(alvo))
+    } catch (err) {
+      setErroProtocolo(err instanceof Error ? err.message : 'Protocolo não encontrado.')
+    } finally {
+      setValidandoDoc(false)
+    }
+  }
 
   const consultar = async (e: FormEvent) => {
     e.preventDefault()
@@ -157,9 +179,7 @@ export default function Home() {
             {/* BOTÃO DE CERTIDÃO NA HOME */}
             <div className="mt-6 flex justify-center">
               <button
-                onClick={() => {
-                  window.print();
-                }}
+                onClick={() => setDocAberto(true)}
                 className="dce-btn-secondary !px-8 !py-3"
               >
                 <FileCheck size={18} className="mr-2 text-gold-500" />
@@ -173,6 +193,37 @@ export default function Home() {
             Os resultados da consulta aparecerão aqui. Nenhum dado pessoal é exposto sem consulta por ID.
           </p>
         )}
+
+        {/* VERIFICAÇÃO DE AUTENTICIDADE POR PROTOCOLO */}
+        <div className="mt-10 rounded-xl border border-white/5 bg-navy-900/40 p-5">
+          <p className="dce-section-title mb-2">
+            <FileCheck size={14} /> Verificar Autenticidade de Documento
+          </p>
+          <form onSubmit={validarProtocolo} className="flex flex-col gap-2 sm:flex-row">
+            <input
+              value={protocoloBusca}
+              onChange={(e) => setProtocoloBusca(e.target.value)}
+              placeholder="Digite o protocolo (ex.: DCE-20261206-A1B2C3)"
+              className="dce-input flex-1 font-mono text-xs"
+            />
+            <button type="submit" disabled={validandoDoc} className="dce-btn-secondary !py-2 text-xs">
+              {validandoDoc ? 'Verificando...' : 'Validar Protocolo'}
+            </button>
+          </form>
+          {erroProtocolo && <p className="mt-2 text-xs text-red-400">{erroProtocolo}</p>}
+          {docValidado && (
+            <div className="mt-3 rounded border border-emerald-500/30 bg-emerald-500/10 p-3 text-xs text-emerald-100">
+              <p className="font-semibold text-emerald-300">
+                Documento autêntico · {docValidado.tipo} ({docValidado.protocolo})
+              </p>
+              <p className="mt-1 text-slate-300">
+                Cidadão: <strong>{docValidado.nomeDetento}</strong> (ID {docValidado.passaporteDetento}) · Status:{' '}
+                <strong>{docValidado.statusSnapshot.replace(/_/g, ' ')}</strong> · Emitido por{' '}
+                {docValidado.oficialEmissorNome}
+              </p>
+            </div>
+          )}
+        </div>
       </section>
 
       {/* RECURSOS */}
@@ -220,9 +271,9 @@ export default function Home() {
                   </div>
 
                   <div className="aspect-[3/4] overflow-hidden rounded bg-black/40">
-                    {f.fotoUrl ? (
+                    {resolverMidiaUrl(f.fotoUrl) ? (
                       <img
-                        src={f.fotoUrl}
+                        src={resolverMidiaUrl(f.fotoUrl) ?? undefined}
                         alt={f.nome}
                         className="h-full w-full object-cover grayscale transition-all group-hover:grayscale-0"
                       />
@@ -262,6 +313,22 @@ export default function Home() {
         <p className="font-display uppercase tracking-widest text-slate-400">Departamento de Custódia do Estado</p>
         <p className="mt-1">Sistema institucional fictício para uso em servidores de GTA RP · Acesso de oficiais restrito por patente.</p>
       </footer>
+
+      {ficha && (
+        <DocumentoModal
+          aberto={docAberto}
+          onFechar={() => setDocAberto(false)}
+          tipo="CERTIDAO"
+          fichaPublica={{
+            nome: ficha.encontrado ? (ficha.nome ?? 'Cidadão') : 'Cidadão Não Cadastrado (Nada Consta)',
+            passaporte: ficha.encontrado ? (ficha.passaporte ?? passaporte.trim()) : passaporte.trim(),
+            statusAtual: ficha.encontrado ? (ficha.statusAtual ?? 'LIBERADO') : 'NADA_CONSTA',
+            resumo: ficha.encontrado
+              ? `Passagens: ${ficha.passagens?.length ?? 0} | Pena total acumulada: ${ficha.totalMeses ?? 0} meses`
+              : 'Nenhuma passagem criminal registrada no banco de dados estadual.',
+          }}
+        />
+      )}
     </div>
   )
 }
