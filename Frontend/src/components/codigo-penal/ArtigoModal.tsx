@@ -123,7 +123,7 @@ export function ArtigoModal({ aberto, artigo, onFechar, onSalvar }: Props) {
                 type="checkbox"
                 checked={form.permiteFianca}
                 onChange={(e) => setForm((f) => ({ ...f, permiteFianca: e.target.checked }))}
-                className="h-4 w-4 accent-[#c9a227]"
+                className="h-4 w-4 accent-gold-500"
               />
               Permite fiança
             </label>
@@ -132,7 +132,7 @@ export function ArtigoModal({ aberto, artigo, onFechar, onSalvar }: Props) {
                 type="checkbox"
                 checked={form.tornozeleira}
                 onChange={(e) => setForm((f) => ({ ...f, tornozeleira: e.target.checked }))}
-                className="h-4 w-4 accent-[#c9a227]"
+                className="h-4 w-4 accent-gold-500"
               />
               Tornozeleira
             </label>

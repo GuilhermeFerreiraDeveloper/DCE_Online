@@ -89,7 +89,7 @@ export function MuralTab() {
       case 'ALERTA':
         return <Bell className="text-amber-500" size={16} />
       default:
-        return <Info className="text-blue-400" size={16} />
+        return <Info className="text-gold-400" size={16} />
     }
   }
 
@@ -175,7 +175,7 @@ export function MuralTab() {
                   ? 'border-l-red-600'
                   : a.nivelUrgencia === 'ALERTA'
                     ? 'border-l-amber-500'
-                    : 'border-l-blue-500'
+                    : 'border-l-gold-500'
               }`}
             >
               <div className="p-5">
@@ -189,7 +189,7 @@ export function MuralTab() {
                             ? 'text-red-400'
                             : a.nivelUrgencia === 'ALERTA'
                               ? 'text-amber-400'
-                              : 'text-blue-400'
+                              : 'text-gold-400'
                         }`}
                       >
                         {a.nivelUrgencia}

@@ -77,9 +77,17 @@ async function http<T>(path: string, init: RequestInit = {}): Promise<T> {
  * a API estiver inacessível antes de autenticar, usa o Modo Demonstração.
  * Sessões autenticadas na API real NÃO mascaram erros de rede com dados fictícios.
  */
-async function withFallback<T>(real: () => Promise<T>, fallback: () => Promise<T>): Promise<T> {
+async function withFallback<T>(
+  real: () => Promise<T>,
+  fallback: () => Promise<T>,
+  forcarProbe = false,
+): Promise<T> {
   if (authToken && authToken.startsWith('demo.')) {
     useConnectionStore.getState().setDemoMode(true)
+    return fallback()
+  }
+
+  if (!forcarProbe && !authToken && useConnectionStore.getState().demoMode === true) {
     return fallback()
   }
 
@@ -97,29 +105,8 @@ async function withFallback<T>(real: () => Promise<T>, fallback: () => Promise<T
     }
 
     useConnectionStore.getState().setDemoMode(true)
-    useConnectionStore.getState().setMotivo('API .NET inacessível')
+    useConnectionStore.getState().setMotivo('Operando em modo local')
     return fallback()
-  }
-}
-
-/**
- * Executa a chamada real sem recorrer ao modo demonstração. Usado nas rotas de
- * autenticação/cadastro: se a API estiver inacessível, informa o erro real em vez
- * de gravar/ler dados fictícios no localStorage (o que fazia contas "sumirem").
- */
-async function semModoDemo<T>(real: () => Promise<T>): Promise<T> {
-  try {
-    const result = await real()
-    useConnectionStore.getState().setDemoMode(false)
-    useConnectionStore.getState().setMotivo(null)
-    return result
-  } catch (err) {
-    if (err instanceof ApiHttpError) throw err
-    useConnectionStore.getState().setDemoMode(false)
-    useConnectionStore.getState().setMotivo('API .NET inacessível')
-    throw new Error(
-      'Não foi possível conectar ao servidor da API. Verifique sua conexão e tente novamente.',
-    )
   }
 }
 
@@ -128,7 +115,11 @@ const corpoJson = (body: unknown): RequestInit => ({ method: 'POST', body: JSON.
 export const dceApi = {
   // ----------------------------- Autenticação -----------------------------
   login: (identificador: string, senha: string): Promise<LoginResponse> =>
-    semModoDemo(() => http<LoginResponse>('/auth/login', corpoJson({ identificador, senha }))),
+    withFallback(
+      () => http<LoginResponse>('/auth/login', corpoJson({ identificador, senha })),
+      () => demo.demoLogin(identificador, senha),
+      true,
+    ),
 
   me: (): Promise<Oficial> =>
     withFallback(
@@ -143,7 +134,11 @@ export const dceApi = {
     departamento: string
     senha: string
   }): Promise<{ ok: boolean }> =>
-    semModoDemo(() => http<{ ok: boolean }>('/auth/register', corpoJson(payload))),
+    withFallback(
+      () => http<{ ok: boolean }>('/auth/register', corpoJson(payload)),
+      () => demo.demoRegister(payload),
+      true,
+    ),
 
   alterarSenha: (
     payload: { senhaAtual: string; novaSenha: string },
@@ -196,7 +191,22 @@ export const dceApi = {
     respostasEdital: string
     divisaoPretendida: string
   }): Promise<{ message: string }> =>
-    semModoDemo(() => http<{ message: string }>('/public/recrutamento', corpoJson(payload))),
+    withFallback(
+      () => http<{ message: string }>('/public/recrutamento', corpoJson(payload)),
+      async () => {
+        await demo.demoRegister({
+          passaporte: payload.passaporte,
+          nome: payload.nome,
+          email: payload.email,
+          departamento: 'Departamento de Custódia do Estado',
+          senha: payload.senha,
+          respostasEdital: payload.respostasEdital,
+          divisaoPretendida: payload.divisaoPretendida,
+        })
+        return { message: 'Candidatura enviada com sucesso (Modo Local).' }
+      },
+      true,
+    ),
 
   validarDocumento: (protocolo: string): Promise<DocumentoEmitido> =>
     withFallback(

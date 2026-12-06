@@ -174,7 +174,7 @@ export function EditarFichaModal({ detento, aberto, onFechar, onSalvo }: Props) 
                 type="checkbox"
                 checked={form.destaqueProcurado}
                 onChange={(e) => setForm((f) => ({ ...f, destaqueProcurado: e.target.checked }))}
-                className="h-4 w-4 accent-[#c9a227]"
+                className="h-4 w-4 accent-gold-500"
               />
               Destacar em "Mais Procurados"
             </label>

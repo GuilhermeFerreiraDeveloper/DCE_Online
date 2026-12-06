@@ -104,7 +104,7 @@ export default function Login() {
                     value={identificador}
                     onChange={(e) => setIdentificador(e.target.value)}
                     className="dce-input pl-9"
-                    placeholder="oficial@dce.gov ou 1001"
+                    placeholder="staff@dce.gov ou 4796"
                     autoComplete="username"
                     required
                   />

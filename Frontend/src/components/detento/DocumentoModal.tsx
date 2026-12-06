@@ -145,7 +145,7 @@ export function DocumentoModal({
 
             {/* TÍTULO DO DOCUMENTO */}
             <div className="mt-8 text-center">
-              <h2 className="font-display text-2xl font-black uppercase text-navy-950 underline decoration-gold-500 decoration-4 underline-offset-8">
+              <h2 className="font-display text-2xl font-black uppercase text-navy-950 underline decoration-slate-800 decoration-4 underline-offset-8">
                 {ehCertidao
                   ? 'Certidão de Antecedentes Criminais'
                   : ehSoltura
@@ -217,7 +217,7 @@ export function DocumentoModal({
               </div>
 
               <div className="relative rotate-[-15deg]">
-                <div className="flex flex-col items-center justify-center rounded-full border-4 border-gold-600/30 p-2 text-gold-600">
+                <div className="flex flex-col items-center justify-center rounded-full border-4 border-slate-800/40 p-2 text-slate-800">
                   <CheckCircle size={32} />
                   <span className="text-[0.6rem] font-black uppercase">Validado</span>
                   <span className="text-[0.5rem] font-bold">DCE-SEC</span>

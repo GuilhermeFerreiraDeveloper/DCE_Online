@@ -51,6 +51,9 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     } catch (err) {
       if (err instanceof ApiHttpError && (err.status === 401 || err.status === 403)) {
         get().logout()
+      } else if (!t.startsWith('demo.')) {
+        // API externa desconectada: limpa token antigo para permitir login em modo local.
+        get().logout()
       }
     }
   },

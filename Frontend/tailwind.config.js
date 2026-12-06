@@ -4,25 +4,28 @@ export default {
   theme: {
     extend: {
       colors: {
+        // Tons escuros táticos (preto/grafite da logo DCE PRISM)
         navy: {
-          950: '#070f1c',
-          900: '#0a1628',
-          800: '#0f1e33',
-          700: '#152742',
-          600: '#1d3252',
+          950: '#070709',
+          900: '#0d0e11',
+          800: '#141519',
+          700: '#1d1f25',
+          600: '#272a33',
         },
         graphite: {
-          900: '#141a23',
-          800: '#1b2230',
-          700: '#2a3441',
-          600: '#3a4657',
-          500: '#4e5b6e',
+          900: '#0f1013',
+          800: '#16181d',
+          700: '#242730',
+          600: '#363a45',
+          500: '#525866',
         },
+        // Tons prata metálico / aço escovado (destaque da logo DCE PRISM)
         gold: {
-          600: '#a5821b',
-          500: '#c9a227',
-          400: '#e8c547',
-          300: '#f2da85',
+          600: '#8a909e',
+          500: '#c4c9d4',
+          400: '#e2e5ec',
+          300: '#f1f3f7',
+          200: '#ffffff',
         },
       },
       fontFamily: {
@@ -31,12 +34,12 @@ export default {
         mono: ['"JetBrains Mono"', 'Consolas', 'monospace'],
       },
       boxShadow: {
-        panel: '0 1px 0 0 rgba(255,255,255,0.04) inset, 0 10px 30px -12px rgba(0,0,0,0.7)',
-        gold: '0 0 0 1px rgba(201,162,39,0.35), 0 8px 24px -10px rgba(201,162,39,0.45)',
+        panel: '0 1px 0 0 rgba(255,255,255,0.05) inset, 0 10px 30px -12px rgba(0,0,0,0.85)',
+        gold: '0 0 0 1px rgba(226,229,236,0.38), 0 8px 24px -10px rgba(226,229,236,0.32)',
       },
       backgroundImage: {
         'grid-tactical':
-          'linear-gradient(rgba(201,162,39,0.06) 1px, transparent 1px), linear-gradient(90deg, rgba(201,162,39,0.06) 1px, transparent 1px)',
+          'linear-gradient(rgba(226,229,236,0.05) 1px, transparent 1px), linear-gradient(90deg, rgba(226,229,236,0.05) 1px, transparent 1px)',
       },
       keyframes: {
         'fade-up': {
