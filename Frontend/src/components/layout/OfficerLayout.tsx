@@ -4,30 +4,47 @@ import {
   BarChart3,
   BookOpen,
   FilePlus2,
+  Fingerprint,
   LayoutDashboard,
   LogOut,
   Menu,
   ScrollText,
   UserCheck,
   UserCog,
+  UserPlus,
   Users,
   X,
+  type LucideIcon,
 } from 'lucide-react'
 import { useAuthStore } from '@/store/auth'
 import { Avatar } from '@/components/ui/Avatar'
 import { DemoBanner } from './DemoBanner'
 import { BatePontoWidget } from './BatePontoWidget'
 
-const NAV = [
+interface NavItem {
+  to: string
+  label: string
+  icon: LucideIcon
+  /** Níveis que enxergam o item (vazio = todos os níveis). */
+  niveis?: number[]
+  /** Item visível apenas para Comando (Nível 1) ou permissão de recrutador. */
+  recrutador?: boolean
+  /** Item visível apenas para Comando (Nível 1) ou permissão de Inteligência. */
+  inteligencia?: boolean
+}
+
+const NAV: NavItem[] = [
   { to: '/painel', label: 'Painel de Presos', icon: LayoutDashboard, niveis: [1, 2, 3] },
   { to: '/painel/novo', label: 'Nova Ficha', icon: FilePlus2, niveis: [1, 2, 3] },
   { to: '/painel/codigo-penal', label: 'Código Penal', icon: BookOpen, niveis: [1, 2, 3] },
+  { to: '/inteligencia', label: 'Inteligência', icon: Fingerprint, inteligencia: true },
   { to: '/painel/perfil', label: 'Minha Conta', icon: UserCog, niveis: [1, 2, 3] },
   { to: '/comando/aprovacoes', label: 'Aprovações', icon: UserCheck, niveis: [1] },
   { to: '/comando/oficiais', label: 'Oficiais', icon: Users, niveis: [1] },
   { to: '/comando/auditoria', label: 'Auditoria', icon: ScrollText, niveis: [1] },
   { to: '/comando/estatisticas', label: 'Estatísticas', icon: BarChart3, niveis: [1] },
-] as const
+  { to: '/recrutamento', label: 'Recrutamento', icon: UserPlus, recrutador: true },
+]
 
 const NIVEL_LABEL: Record<number, string> = {
   1: 'Comando / Staff',
@@ -40,7 +57,12 @@ export function OfficerLayout() {
   const { oficial, logout } = useAuthStore()
   const navigate = useNavigate()
 
-  const itens = NAV.filter((n) => (n.niveis as readonly number[]).includes(oficial?.nivelAcesso ?? 3))
+  const itens = NAV.filter((n) => {
+    if (n.recrutador && !(oficial?.nivelAcesso === 1 || oficial?.recrutador === true)) return false
+    if (n.inteligencia && !(oficial?.nivelAcesso === 1 || oficial?.inteligencia === true)) return false
+    if (n.niveis && !n.niveis.includes(oficial?.nivelAcesso ?? 3)) return false
+    return true
+  })
 
   const sair = () => {
     logout()

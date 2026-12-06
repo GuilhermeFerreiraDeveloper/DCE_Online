@@ -6,14 +6,14 @@ import { DemoBanner } from '@/components/layout/DemoBanner'
 import { Field } from '@/components/ui/Field'
 import { InlineError, InlineSuccess } from '@/components/ui/Feedback'
 import { dceApi } from '@/services/api'
-import { DEPARTAMENTOS } from '@/types'
+import { SETORES, SETOR_PADRAO_NOVATOS } from '@/types'
 
 export default function Cadastro() {
   const [form, setForm] = useState({
     passaporte: '',
     nome: '',
     email: '',
-    departamento: DEPARTAMENTOS[0] as string,
+    departamento: SETORES[0] as string,
     senha: '',
     confirmar: '',
   })
@@ -59,7 +59,8 @@ export default function Cadastro() {
           <h1 className="mt-2 font-display text-2xl text-white">Solicitação de Cadastro</h1>
           <p className="mt-2 text-sm text-slate-400">
             Preencha seus dados de RP. Sua conta ficará com status <strong className="text-gold-300">PENDENTE</strong> até
-            a aprovação do Comando, que definirá sua patente e nível de acesso.
+            a aprovação do Comando, que definirá sua patente e nível de acesso. Ao ser aprovado, o novo recruta é
+            direcionado automaticamente ao setor {SETOR_PADRAO_NOVATOS}.
           </p>
 
           {sucesso ? (
@@ -117,16 +118,16 @@ export default function Cadastro() {
                 </div>
               </Field>
 
-              <Field label="Departamento Pretendido">
+              <Field label="Setor Pretendido">
                 <select
                   value={form.departamento}
                   onChange={(e) => setForm((f) => ({ ...f, departamento: e.target.value }))}
                   className="dce-input"
                   required
                 >
-                  {DEPARTAMENTOS.map((d) => (
-                    <option key={d} value={d}>
-                      {d}
+                  {SETORES.map((s) => (
+                    <option key={s} value={s}>
+                      {s}
                     </option>
                   ))}
                 </select>

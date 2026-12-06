@@ -145,6 +145,8 @@ builder.Services
                         AtualizarClaim("nivel", oficial.NivelAcesso.ToString());
                         AtualizarClaim("patente", oficial.Patente);
                         AtualizarClaim("nome", oficial.Nome);
+                        AtualizarClaim("recrutador", oficial.Recrutador ? "true" : "false");
+                        AtualizarClaim("inteligencia", (oficial.Inteligencia || oficial.NivelAcesso == 1) ? "true" : "false");
                     }
                 }
                 catch (Exception ex)
@@ -170,6 +172,13 @@ builder.Services.AddAuthorization(options =>
     options.AddPolicy("Oficialidade", p => p.RequireAuthenticatedUser().RequireClaim("nivel", "1", "2"));
     // Níveis 1, 2 e 3 — qualquer oficial autenticado.
     options.AddPolicy("Operacional", p => p.RequireAuthenticatedUser().RequireClaim("nivel", "1", "2", "3"));
+    // Recrutamento — Comando (Nível 1) ou oficiais com a permissão extra de recrutador.
+    options.AddPolicy("Recrutamento", p => p.RequireAuthenticatedUser().RequireAssertion(ctx =>
+        ctx.User.HasClaim("nivel", "1") || ctx.User.HasClaim("recrutador", "true")));
+    // Inteligência — Comando (Nível 1) ou oficiais com a permissão extra de inteligência.
+    // Setores ALPHA/NEXUS também dependem de autorização administrativa (concessão explícita).
+    options.AddPolicy("Inteligencia", p => p.RequireAuthenticatedUser().RequireAssertion(ctx =>
+        ctx.User.HasClaim("nivel", "1") || ctx.User.HasClaim("inteligencia", "true")));
 });
 
 // ------------------------------------ CORS ------------------------------------

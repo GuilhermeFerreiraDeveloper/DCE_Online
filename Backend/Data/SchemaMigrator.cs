@@ -19,9 +19,10 @@ public static class SchemaMigrator
                 foto_url           TEXT,
                 senha_hash         VARCHAR(255) NOT NULL,
                 patente            VARCHAR(60)  NOT NULL DEFAULT 'Recruta',
-                departamento       VARCHAR(60)  NOT NULL DEFAULT 'Departamento de Custódia do Estado',
+                departamento       VARCHAR(60)  NOT NULL DEFAULT 'SENTINELA',
                 nivel_acesso       SMALLINT     NOT NULL DEFAULT 3,
                 status_conta       VARCHAR(20)  NOT NULL DEFAULT 'PENDENTE',
+                recrutador         BOOLEAN      NOT NULL DEFAULT FALSE,
                 aprovado_por       INTEGER      REFERENCES oficiais(id) ON DELETE SET NULL,
                 respostas_edital   TEXT,
                 divisao_pretendida VARCHAR(100),
@@ -31,6 +32,8 @@ public static class SchemaMigrator
             ALTER TABLE oficiais ADD COLUMN IF NOT EXISTS foto_url TEXT;
             ALTER TABLE oficiais ADD COLUMN IF NOT EXISTS respostas_edital TEXT;
             ALTER TABLE oficiais ADD COLUMN IF NOT EXISTS divisao_pretendida VARCHAR(100);
+            ALTER TABLE oficiais ADD COLUMN IF NOT EXISTS recrutador BOOLEAN NOT NULL DEFAULT FALSE;
+            ALTER TABLE oficiais ADD COLUMN IF NOT EXISTS inteligencia BOOLEAN NOT NULL DEFAULT FALSE;
 
             CREATE TABLE IF NOT EXISTS codigo_penal (
                 id              SERIAL PRIMARY KEY,
@@ -161,6 +164,97 @@ public static class SchemaMigrator
 
             CREATE INDEX IF NOT EXISTS ix_documentos_passaporte ON documentos_emitidos (passaporte_detento);
             CREATE INDEX IF NOT EXISTS ix_documentos_protocolo  ON documentos_emitidos (protocolo);
+
+            -- =========================== Módulo de Inteligência ===========================
+            CREATE TABLE IF NOT EXISTS inteligencia_organizacoes (
+                id               SERIAL PRIMARY KEY,
+                nome             VARCHAR(160) NOT NULL,
+                nome_alternativo VARCHAR(160),
+                sigla            VARCHAR(40),
+                descricao        TEXT,
+                cores            TEXT NOT NULL DEFAULT '[]',
+                area_atuacao     VARCHAR(200),
+                categoria        VARCHAR(30) NOT NULL DEFAULT 'GANGUE',
+                situacao         VARCHAR(20) NOT NULL DEFAULT 'ATIVO',
+                observacoes      TEXT,
+                criado_por_id    INTEGER REFERENCES oficiais(id) ON DELETE SET NULL,
+                criado_em        TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+                atualizado_em    TIMESTAMPTZ NOT NULL DEFAULT NOW()
+            );
+
+            CREATE INDEX IF NOT EXISTS ix_intel_org_situacao  ON inteligencia_organizacoes (situacao);
+            CREATE INDEX IF NOT EXISTS ix_intel_org_categoria ON inteligencia_organizacoes (categoria);
+            CREATE INDEX IF NOT EXISTS ix_intel_org_nome      ON inteligencia_organizacoes (nome);
+
+            CREATE TABLE IF NOT EXISTS inteligencia_vinculos (
+                id                SERIAL PRIMARY KEY,
+                organizacao_id    INTEGER NOT NULL REFERENCES inteligencia_organizacoes(id) ON DELETE CASCADE,
+                detento_id        INTEGER REFERENCES detentos(id) ON DELETE SET NULL,
+                pessoa_nome       VARCHAR(120) NOT NULL,
+                pessoa_passaporte VARCHAR(32),
+                descricao         VARCHAR(200),
+                origem_informacao VARCHAR(200),
+                confiabilidade    VARCHAR(20) NOT NULL DEFAULT 'NAO_AVALIADA',
+                situacao          VARCHAR(20) NOT NULL DEFAULT 'SUSPEITA',
+                observacoes       TEXT,
+                registrado_por_id INTEGER REFERENCES oficiais(id) ON DELETE SET NULL,
+                criado_em         TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+                atualizado_em     TIMESTAMPTZ NOT NULL DEFAULT NOW()
+            );
+
+            CREATE INDEX IF NOT EXISTS ix_intel_vinc_org     ON inteligencia_vinculos (organizacao_id);
+            CREATE INDEX IF NOT EXISTS ix_intel_vinc_detento ON inteligencia_vinculos (detento_id);
+
+            CREATE TABLE IF NOT EXISTS inteligencia_evidencias (
+                id              SERIAL PRIMARY KEY,
+                organizacao_id  INTEGER NOT NULL REFERENCES inteligencia_organizacoes(id) ON DELETE CASCADE,
+                nome_original   VARCHAR(255) NOT NULL,
+                mime_type       VARCHAR(100) NOT NULL,
+                tamanho_bytes   BIGINT NOT NULL,
+                dados           BYTEA NOT NULL,
+                legenda         VARCHAR(200),
+                descricao       TEXT,
+                enviado_por_id  INTEGER REFERENCES oficiais(id) ON DELETE SET NULL,
+                criado_em       TIMESTAMPTZ NOT NULL DEFAULT NOW()
+            );
+
+            CREATE INDEX IF NOT EXISTS ix_intel_evid_org ON inteligencia_evidencias (organizacao_id);
+
+            CREATE TABLE IF NOT EXISTS inteligencia_anotacoes (
+                id             SERIAL PRIMARY KEY,
+                organizacao_id INTEGER NOT NULL REFERENCES inteligencia_organizacoes(id) ON DELETE CASCADE,
+                titulo         VARCHAR(160) NOT NULL,
+                conteudo       TEXT NOT NULL,
+                autor_id       INTEGER REFERENCES oficiais(id) ON DELETE SET NULL,
+                criado_em      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+                atualizado_em  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+                editado        BOOLEAN NOT NULL DEFAULT FALSE
+            );
+
+            CREATE INDEX IF NOT EXISTS ix_intel_anot_org ON inteligencia_anotacoes (organizacao_id);
+
+            -- Histórico de alterações do módulo. Sem FK para a organização: preservado
+            -- mesmo que o registro seja removido. Nunca apagado por usuários comuns.
+            CREATE TABLE IF NOT EXISTS inteligencia_auditoria (
+                id              SERIAL PRIMARY KEY,
+                organizacao_id  INTEGER,
+                entidade        VARCHAR(20) NOT NULL,
+                entidade_id     INTEGER,
+                acao            VARCHAR(80) NOT NULL,
+                detalhe         TEXT,
+                oficial_id      INTEGER REFERENCES oficiais(id) ON DELETE SET NULL,
+                criado_em       TIMESTAMPTZ NOT NULL DEFAULT NOW()
+            );
+
+            CREATE INDEX IF NOT EXISTS ix_intel_aud_criado ON inteligencia_auditoria (criado_em DESC);
+            CREATE INDEX IF NOT EXISTS ix_intel_aud_org    ON inteligencia_auditoria (organizacao_id);
+
+            -- Migração de setores: Comando/Direção (Nível 1) sempre no setor geral ALPHA;
+            -- demais setores antigos/inválidos são normalizados para SENTINELA.
+            UPDATE oficiais SET departamento = 'ALPHA' WHERE nivel_acesso = 1;
+            UPDATE oficiais SET departamento = 'SENTINELA'
+              WHERE departamento IS NULL
+                 OR departamento NOT IN ('ALPHA', 'GARRA', 'NEXUS', 'SENTINELA', 'ÁGUIA');
             """;
 
         db.Database.ExecuteSqlRaw(sql);

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Lock, Pencil, ShieldHalf, Trash2, Unlock, Users, Award } from 'lucide-react'
+import { Fingerprint, Lock, Pencil, ShieldHalf, Trash2, Unlock, Users, Award } from 'lucide-react'
 import { Modal } from '@/components/ui/Modal'
 import { Field } from '@/components/ui/Field'
 import { EmptyState, InlineError, Spinner } from '@/components/ui/Feedback'
@@ -7,7 +7,7 @@ import { StatusContaBadge } from '@/components/ui/Badges'
 import { Avatar } from '@/components/ui/Avatar'
 import { dceApi } from '@/services/api'
 import { useAuthStore } from '@/store/auth'
-import { DEPARTAMENTOS, PATENTES_NIVEL_1, PATENTES_NIVEL_2, PATENTES_NIVEL_3, type NivelAcesso, type Oficial } from '@/types'
+import { PATENTES_NIVEL_1, PATENTES_NIVEL_2, PATENTES_NIVEL_3, SETORES, SETOR_GERAL, type NivelAcesso, type Oficial } from '@/types'
 
 function patentesPorNivel(nivel: NivelAcesso): readonly string[] {
   if (nivel === 1) return PATENTES_NIVEL_1
@@ -33,6 +33,7 @@ export default function Oficiais() {
   const [medalhaForm, setMedalhaForm] = useState({ nomeMedalha: '', descricao: '', icone: '' })
   const [nivel, setNivel] = useState<NivelAcesso>(3)
   const [patente, setPatente] = useState<string>('')
+  const [setor, setSetor] = useState<string>(SETORES[0])
   const [excluir, setExcluir] = useState<Oficial | null>(null)
   const [salvando, setSalvando] = useState(false)
 
@@ -55,6 +56,7 @@ export default function Oficiais() {
     if (editando) {
       setNivel(editando.nivelAcesso)
       setPatente(editando.patente)
+      setSetor(editando.departamento)
     }
   }, [editando])
 
@@ -64,6 +66,8 @@ export default function Oficiais() {
     if (!opcoes.includes(patente)) {
       setPatente(opcoes[0])
     }
+    // Nível 1 (Comando/Direção) pertence sempre ao setor geral ALPHA.
+    if (novoNivel === 1) setSetor(SETOR_GERAL)
   }
 
   const salvar = async () => {
@@ -71,7 +75,11 @@ export default function Oficiais() {
     setSalvando(true)
     setErro('')
     try {
-      await dceApi.atualizarOficial(editando.id, { patente, nivelAcesso: nivel }, { id: autor.id, nome: autor.nome })
+      await dceApi.atualizarOficial(
+        editando.id,
+        { patente, nivelAcesso: nivel, departamento: nivel === 1 ? SETOR_GERAL : setor },
+        { id: autor.id, nome: autor.nome },
+      )
       setEditando(null)
       await carregar()
     } catch (err) {
@@ -90,6 +98,20 @@ export default function Oficiais() {
       await carregar()
     } catch (err) {
       setErro(err instanceof Error ? err.message : 'Não foi possível alterar o status do oficial.')
+    }
+  }
+
+  const alternarAcessoInteligencia = async (o: Oficial) => {
+    setErro('')
+    try {
+      if (o.inteligencia) {
+        await dceApi.inteligenciaRevogarAcesso(o.id)
+      } else {
+        await dceApi.inteligenciaConcederAcesso(o.id)
+      }
+      await carregar()
+    } catch (err) {
+      setErro(err instanceof Error ? err.message : 'Não foi possível alterar o acesso ao módulo.')
     }
   }
 
@@ -150,10 +172,10 @@ export default function Oficiais() {
           placeholder="Buscar por nome, passaporte ou e-mail..."
         />
         <select value={filtroDepto} onChange={(e) => setFiltroDepto(e.target.value)} className="dce-input">
-          <option value="">Todos os departamentos</option>
-          {DEPARTAMENTOS.map((d) => (
-            <option key={d} value={d}>
-              {d}
+          <option value="">Todos os setores</option>
+          {SETORES.map((s) => (
+            <option key={s} value={s}>
+              {s}
             </option>
           ))}
         </select>
@@ -174,7 +196,7 @@ export default function Oficiais() {
                   <th>Oficial</th>
                   <th>Passaporte</th>
                   <th>Patente</th>
-                  <th>Departamento</th>
+                  <th>Setor</th>
                   <th>Nível</th>
                   <th>Status</th>
                   <th className="text-right">Ações</th>
@@ -223,6 +245,17 @@ export default function Oficiais() {
                           title="Conceder Medalha"
                         >
                           <Award size={15} />
+                        </button>
+                        <button
+                          onClick={() => alternarAcessoInteligencia(o)}
+                          className={`rounded-md border p-2 transition ${
+                            o.inteligencia
+                              ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300 hover:bg-emerald-500/20'
+                              : 'border-white/10 text-slate-400 hover:border-gold-500/40 hover:text-white'
+                          }`}
+                          title={o.inteligencia ? 'Revogar acesso à Inteligência' : 'Conceder acesso à Inteligência'}
+                        >
+                          <Fingerprint size={15} />
                         </button>
                         <button
                           onClick={() => alternarBloqueio(o)}
@@ -278,6 +311,23 @@ export default function Oficiais() {
               {patentesPorNivel(nivel).map((p) => (
                 <option key={p} value={p}>
                   {p}
+                </option>
+              ))}
+            </select>
+          </Field>
+          <Field
+            label="Setor"
+            hint={nivel === 1 ? 'Oficiais de Nível 1 (Comando/Direção) pertencem sempre ao setor geral ALPHA.' : undefined}
+          >
+            <select
+              value={nivel === 1 ? SETOR_GERAL : setor}
+              onChange={(e) => setSetor(e.target.value)}
+              className="dce-input"
+              disabled={nivel === 1}
+            >
+              {SETORES.map((s) => (
+                <option key={s} value={s}>
+                  {s}
                 </option>
               ))}
             </select>

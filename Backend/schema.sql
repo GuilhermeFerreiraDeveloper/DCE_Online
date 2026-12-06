@@ -20,10 +20,12 @@ CREATE TABLE IF NOT EXISTS oficiais (
     foto_url           TEXT, 
     senha_hash         VARCHAR(255) NOT NULL, 
     patente            VARCHAR(60)  NOT NULL DEFAULT 'Recruta', 
-    departamento       VARCHAR(60)  NOT NULL DEFAULT 'Departamento de Custódia do Estado', 
+    departamento       VARCHAR(60)  NOT NULL DEFAULT 'SENTINELA',
     nivel_acesso       SMALLINT     NOT NULL DEFAULT 3 CHECK (nivel_acesso IN (1, 2, 3)), 
     status_conta       VARCHAR(20)  NOT NULL DEFAULT 'PENDENTE' 
                        CHECK (status_conta IN ('PENDENTE', 'ATIVO', 'BLOQUEADO')), 
+    recrutador         BOOLEAN      NOT NULL DEFAULT FALSE,
+    inteligencia       BOOLEAN      NOT NULL DEFAULT FALSE,
     aprovado_por       INTEGER      REFERENCES oficiais(id) ON DELETE SET NULL, 
     respostas_edital   TEXT, 
     divisao_pretendida VARCHAR(100), 
@@ -197,7 +199,96 @@ CREATE TABLE IF NOT EXISTS documentos_emitidos (
 
 CREATE INDEX IF NOT EXISTS ix_documentos_passaporte ON documentos_emitidos (passaporte_detento);
 CREATE INDEX IF NOT EXISTS ix_documentos_protocolo  ON documentos_emitidos (protocolo);
- 
+
+-- ----------------------------------------------------------------------------
+--  Módulo de Inteligência
+-- ----------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS inteligencia_organizacoes (
+    id               SERIAL PRIMARY KEY,
+    nome             VARCHAR(160) NOT NULL,
+    nome_alternativo VARCHAR(160),
+    sigla            VARCHAR(40),
+    descricao        TEXT,
+    cores            TEXT NOT NULL DEFAULT '[]',
+    area_atuacao     VARCHAR(200),
+    categoria        VARCHAR(30) NOT NULL DEFAULT 'GANGUE'
+                     CHECK (categoria IN ('FACCAO', 'GANGUE', 'MILICIA', 'CARTEL', 'ORGANIZACAO_CRIMINOSA', 'OUTRO')),
+    situacao         VARCHAR(20) NOT NULL DEFAULT 'ATIVO'
+                     CHECK (situacao IN ('ATIVO', 'INATIVO', 'EM_ANALISE', 'ARQUIVADO')),
+    observacoes      TEXT,
+    criado_por_id    INTEGER REFERENCES oficiais(id) ON DELETE SET NULL,
+    criado_em        TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    atualizado_em    TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS ix_intel_org_situacao  ON inteligencia_organizacoes (situacao);
+CREATE INDEX IF NOT EXISTS ix_intel_org_categoria ON inteligencia_organizacoes (categoria);
+CREATE INDEX IF NOT EXISTS ix_intel_org_nome      ON inteligencia_organizacoes (nome);
+
+CREATE TABLE IF NOT EXISTS inteligencia_vinculos (
+    id                SERIAL PRIMARY KEY,
+    organizacao_id    INTEGER NOT NULL REFERENCES inteligencia_organizacoes(id) ON DELETE CASCADE,
+    detento_id        INTEGER REFERENCES detentos(id) ON DELETE SET NULL,
+    pessoa_nome       VARCHAR(120) NOT NULL,
+    pessoa_passaporte VARCHAR(32),
+    descricao         VARCHAR(200),
+    origem_informacao VARCHAR(200),
+    confiabilidade    VARCHAR(20) NOT NULL DEFAULT 'NAO_AVALIADA'
+                      CHECK (confiabilidade IN ('NAO_AVALIADA', 'BAIXA', 'MEDIA', 'ALTA', 'CONFIRMADA')),
+    situacao          VARCHAR(20) NOT NULL DEFAULT 'SUSPEITA'
+                      CHECK (situacao IN ('SUSPEITA', 'EM_ANALISE', 'DOCUMENTADO', 'CONFIRMADO')),
+    observacoes       TEXT,
+    registrado_por_id INTEGER REFERENCES oficiais(id) ON DELETE SET NULL,
+    criado_em         TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    atualizado_em     TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS ix_intel_vinc_org     ON inteligencia_vinculos (organizacao_id);
+CREATE INDEX IF NOT EXISTS ix_intel_vinc_detento ON inteligencia_vinculos (detento_id);
+
+CREATE TABLE IF NOT EXISTS inteligencia_evidencias (
+    id              SERIAL PRIMARY KEY,
+    organizacao_id  INTEGER NOT NULL REFERENCES inteligencia_organizacoes(id) ON DELETE CASCADE,
+    nome_original   VARCHAR(255) NOT NULL,
+    mime_type       VARCHAR(100) NOT NULL,
+    tamanho_bytes   BIGINT NOT NULL,
+    dados           BYTEA NOT NULL,
+    legenda         VARCHAR(200),
+    descricao       TEXT,
+    enviado_por_id  INTEGER REFERENCES oficiais(id) ON DELETE SET NULL,
+    criado_em       TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS ix_intel_evid_org ON inteligencia_evidencias (organizacao_id);
+
+CREATE TABLE IF NOT EXISTS inteligencia_anotacoes (
+    id             SERIAL PRIMARY KEY,
+    organizacao_id INTEGER NOT NULL REFERENCES inteligencia_organizacoes(id) ON DELETE CASCADE,
+    titulo         VARCHAR(160) NOT NULL,
+    conteudo       TEXT NOT NULL,
+    autor_id       INTEGER REFERENCES oficiais(id) ON DELETE SET NULL,
+    criado_em      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    atualizado_em  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    editado        BOOLEAN NOT NULL DEFAULT FALSE
+);
+
+CREATE INDEX IF NOT EXISTS ix_intel_anot_org ON inteligencia_anotacoes (organizacao_id);
+
+CREATE TABLE IF NOT EXISTS inteligencia_auditoria (
+    id             SERIAL PRIMARY KEY,
+    organizacao_id INTEGER,
+    entidade       VARCHAR(20) NOT NULL
+                   CHECK (entidade IN ('ORGANIZACAO', 'VINCULO', 'EVIDENCIA', 'ANOTACAO', 'PERMISSAO')),
+    entidade_id    INTEGER,
+    acao           VARCHAR(80) NOT NULL,
+    detalhe        TEXT,
+    oficial_id     INTEGER REFERENCES oficiais(id) ON DELETE SET NULL,
+    criado_em      TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS ix_intel_aud_criado ON inteligencia_auditoria (criado_em DESC);
+CREATE INDEX IF NOT EXISTS ix_intel_aud_org    ON inteligencia_auditoria (organizacao_id);
+
 -- ============================================================================ 
 --  SEED — Código Penal 
 -- ============================================================================ 
@@ -218,7 +309,7 @@ INSERT INTO codigo_penal (id, artigo, crime, tornozeleira, permite_fianca, valor
 --  SEED — Oficiais 
 -- ============================================================================ 
 INSERT INTO oficiais (id, passaporte, nome, email, senha_hash, patente, departamento, nivel_acesso, status_conta, aprovado_por) VALUES 
-  (1, '4796', 'Comando Geral', 'staff@dce.gov', crypt('dce2026', gen_salt('bf', 10)), 'Diretor Geral', 'Departamento de Custódia do Estado', 1, 'ATIVO', NULL)
+  (1, '4796', 'Comando Geral', 'staff@dce.gov', crypt('dce2026', gen_salt('bf', 10)), 'Diretor Geral', 'ALPHA', 1, 'ATIVO', NULL)
  ON CONFLICT (id) DO NOTHING; 
  
 -- ============================================================================ 
@@ -265,3 +356,8 @@ UPDATE detentos SET destaque_procurado = TRUE, recompensa = 15000.00 WHERE id = 
  SELECT setval(pg_get_serial_sequence('registros_ponto', 'id'), COALESCE((SELECT MAX(id) FROM registros_ponto), 1));
  SELECT setval(pg_get_serial_sequence('documentos_emitidos', 'id'), COALESCE((SELECT MAX(id) FROM documentos_emitidos), 1));
  SELECT setval(pg_get_serial_sequence('documentos_emitidos', 'id'), COALESCE((SELECT MAX(id) FROM documentos_emitidos), 1));
+ SELECT setval(pg_get_serial_sequence('inteligencia_organizacoes', 'id'), COALESCE((SELECT MAX(id) FROM inteligencia_organizacoes), 1));
+ SELECT setval(pg_get_serial_sequence('inteligencia_vinculos', 'id'), COALESCE((SELECT MAX(id) FROM inteligencia_vinculos), 1));
+ SELECT setval(pg_get_serial_sequence('inteligencia_evidencias', 'id'), COALESCE((SELECT MAX(id) FROM inteligencia_evidencias), 1));
+ SELECT setval(pg_get_serial_sequence('inteligencia_anotacoes', 'id'), COALESCE((SELECT MAX(id) FROM inteligencia_anotacoes), 1));
+ SELECT setval(pg_get_serial_sequence('inteligencia_auditoria', 'id'), COALESCE((SELECT MAX(id) FROM inteligencia_auditoria), 1));

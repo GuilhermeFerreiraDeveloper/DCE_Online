@@ -15,8 +15,11 @@ import CodigoPenal from '@/pages/CodigoPenal'
 import MinhaConta from '@/pages/MinhaConta'
 import Aprovacoes from '@/pages/Aprovacoes'
 import Oficiais from '@/pages/Oficiais'
+import Recrutamento from '@/pages/Recrutamento'
 import Auditoria from '@/pages/Auditoria'
 import Estatisticas from '@/pages/Estatisticas'
+import Inteligencia from '@/pages/Inteligencia'
+import InteligenciaDetalhe from '@/pages/InteligenciaDetalhe'
 import NaoEncontrado from '@/pages/NaoEncontrado'
 
 export default function App() {
@@ -53,6 +56,21 @@ export default function App() {
             <Route path="/comando/oficiais" element={<Oficiais />} />
             <Route path="/comando/auditoria" element={<Auditoria />} />
             <Route path="/comando/estatisticas" element={<Estatisticas />} />
+          </Route>
+        </Route>
+
+        {/* Área de Recrutamento (Comando + permissão de recrutador) */}
+        <Route element={<ProtectedRoute exigirRecrutador />}>
+          <Route element={<OfficerLayout />}>
+            <Route path="/recrutamento" element={<Recrutamento />} />
+          </Route>
+        </Route>
+
+        {/* Área de Inteligência (Comando + permissão de inteligência) */}
+        <Route element={<ProtectedRoute exigirInteligencia />}>
+          <Route element={<OfficerLayout />}>
+            <Route path="/inteligencia" element={<Inteligencia />} />
+            <Route path="/inteligencia/:id" element={<InteligenciaDetalhe />} />
           </Route>
         </Route>
 

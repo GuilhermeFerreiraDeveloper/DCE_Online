@@ -36,16 +36,19 @@ export const TODAS_PATENTES = [
   ...PATENTES_NIVEL_3,
 ] as const
 
-export const DEPARTAMENTOS = [
-  'Departamento de Polícia do Estado',
-  'Departamento de Polícia de Vinewood',
-  'Departamento de Polícia de Mission Row',
-  'Departamento de Polícia de La Mesa',
-  'Departamento de Polícia de Vespucci',
-  'Departamento de Polícia do Norte',
-  'Departamento de Polícia de Justiça',
-  'Departamento de Custódia do Estado',
-] as const
+/**
+ * Setores do DCE. Substituem a antiga divisão por departamentos.
+ * Todo novo recruta, ao ser aprovado, é direcionado automaticamente para SENTINELA.
+ */
+export const SETORES = ['GARRA', 'NEXUS', 'SENTINELA', 'ÁGUIA', 'ALPHA'] as const
+
+export type Setor = (typeof SETORES)[number]
+
+/** Setor atribuído automaticamente aos recrutas/novatos aprovados. */
+export const SETOR_PADRAO_NOVATOS: Setor = 'SENTINELA'
+
+/** Setor geral — Comando e Direção (nível de acesso 1). */
+export const SETOR_GERAL: Setor = 'ALPHA'
 
 export interface Oficial {
   id: number
@@ -58,6 +61,10 @@ export interface Oficial {
   departamento: string
   nivelAcesso: NivelAcesso
   statusConta: StatusConta
+  /** Permissão extra de recrutamento (independente do nível/patente). */
+  recrutador?: boolean
+  /** Permissão extra de acesso ao módulo de Inteligência (independente do nível/patente). */
+  inteligencia?: boolean
   aprovadoPor: number | null
   respostasEdital?: string | null
   divisaoPretendida?: string | null
@@ -315,3 +322,179 @@ export interface DocumentoEmitido {
   oficialEmissorPatente: string
   criadoEm: string
 }
+
+// ============================================================================
+// MÓDULO DE INTELIGÊNCIA — central privada de registros de gangs e facções
+// ============================================================================
+
+export type SituacaoRegistro = 'ATIVO' | 'INATIVO' | 'EM_ANALISE' | 'ARQUIVADO'
+export type CategoriaOrganizacao =
+  | 'FACCAO'
+  | 'GANGUE'
+  | 'MILICIA'
+  | 'CARTEL'
+  | 'ORGANIZACAO_CRIMINOSA'
+  | 'OUTRO'
+export type GrauConfiabilidade = 'NAO_AVALIADA' | 'BAIXA' | 'MEDIA' | 'ALTA' | 'CONFIRMADA'
+export type SituacaoVinculo = 'SUSPEITA' | 'EM_ANALISE' | 'DOCUMENTADO' | 'CONFIRMADO'
+export type EntidadeInteligencia = 'ORGANIZACAO' | 'VINCULO' | 'EVIDENCIA' | 'ANOTACAO' | 'PERMISSAO'
+
+export interface OrganizacaoResumo {
+  id: number
+  nome: string
+  nomeAlternativo: string | null
+  sigla: string | null
+  cores: string[]
+  areaAtuacao: string | null
+  categoria: CategoriaOrganizacao
+  situacao: SituacaoRegistro
+  imagemUrl: string | null
+  totalPessoas: number
+  totalEvidencias: number
+  totalAnotacoes: number
+  criadoEm: string
+  atualizadoEm: string
+}
+
+export interface OrganizacaoDetalhe extends OrganizacaoResumo {
+  descricao: string | null
+  observacoes: string | null
+  criadoPorId: number | null
+  criadoPorNome: string | null
+}
+
+export interface ResumoInteligencia {
+  totalOrganizacoes: number
+  registrosAtivos: number
+  totalPessoasVinculadas: number
+  totalEvidencias: number
+  atualizadosRecentes: number
+  ultimosRegistros: OrganizacaoResumo[]
+  atualizadosRecentemente: OrganizacaoResumo[]
+}
+
+export interface Vinculo {
+  id: number
+  organizacaoId: number
+  detentoId: number | null
+  pessoaNome: string
+  pessoaPassaporte: string | null
+  descricao: string | null
+  origemInformacao: string | null
+  confiabilidade: GrauConfiabilidade
+  situacao: SituacaoVinculo
+  observacoes: string | null
+  registradoPorId: number | null
+  registradoPorNome: string | null
+  criadoEm: string
+  atualizadoEm: string
+}
+
+export interface PessoaBusca {
+  detentoId: number | null
+  passaporte: string
+  nome: string
+  fotoUrl: string | null
+  emCustodia: boolean
+  foragido: boolean
+  totalFichas: number
+}
+
+export interface Evidencia {
+  id: number
+  organizacaoId: number
+  nomeOriginal: string
+  mimeType: string
+  tamanhoBytes: number
+  legenda: string | null
+  descricao: string | null
+  enviadoPorId: number | null
+  enviadoPorNome: string | null
+  criadoEm: string
+  /** URL do endpoint privado que serve o binário (requer permissão do módulo). */
+  url: string
+}
+
+export interface AnotacaoInteligencia {
+  id: number
+  organizacaoId: number
+  titulo: string
+  conteudo: string
+  autorId: number | null
+  autorNome: string | null
+  autorPatente: string | null
+  criadoEm: string
+  atualizadoEm: string
+  editado: boolean
+}
+
+export interface HistoricoInteligencia {
+  id: number
+  organizacaoId: number | null
+  entidade: EntidadeInteligencia
+  entidadeId: number | null
+  acao: string
+  detalhe: string | null
+  oficialId: number | null
+  oficialNome: string | null
+  criadoEm: string
+}
+
+/** Rótulos das situações de registro (organização). */
+export const SITUACOES_REGISTRO: { value: SituacaoRegistro; label: string }[] = [
+  { value: 'ATIVO', label: 'Ativo' },
+  { value: 'EM_ANALISE', label: 'Em análise' },
+  { value: 'INATIVO', label: 'Inativo' },
+  { value: 'ARQUIVADO', label: 'Arquivado' },
+]
+
+/** Rótulos das categorias de organização criminosa. */
+export const CATEGORIAS_ORGANIZACAO: { value: CategoriaOrganizacao; label: string }[] = [
+  { value: 'FACCAO', label: 'Facção' },
+  { value: 'GANGUE', label: 'Gangue' },
+  { value: 'MILICIA', label: 'Milícia' },
+  { value: 'CARTEL', label: 'Cartel' },
+  { value: 'ORGANIZACAO_CRIMINOSA', label: 'Organização Criminosa' },
+  { value: 'OUTRO', label: 'Outro' },
+]
+
+/** Rótulos do grau de confiabilidade da informação. */
+export const GRAUS_CONFIABILIDADE: { value: GrauConfiabilidade; label: string }[] = [
+  { value: 'NAO_AVALIADA', label: 'Não avaliada' },
+  { value: 'BAIXA', label: 'Baixa' },
+  { value: 'MEDIA', label: 'Média' },
+  { value: 'ALTA', label: 'Alta' },
+  { value: 'CONFIRMADA', label: 'Confirmada' },
+]
+
+/** Rótulos da situação do vínculo pessoa↔organização. */
+export const SITUACOES_VINCULO: { value: SituacaoVinculo; label: string }[] = [
+  { value: 'SUSPEITA', label: 'Suspeita' },
+  { value: 'EM_ANALISE', label: 'Em análise' },
+  { value: 'DOCUMENTADO', label: 'Documentado' },
+  { value: 'CONFIRMADO', label: 'Confirmado' },
+]
+
+/** Paleta sugerida de cores para identificação de facções (basta clicar para adicionar). */
+export const PALETA_FACCAO: string[] = [
+  '#e11d48',
+  '#dc2626',
+  '#ea580c',
+  '#d97706',
+  '#ca8a04',
+  '#65a30d',
+  '#16a34a',
+  '#059669',
+  '#0891b2',
+  '#2563eb',
+  '#4f46e5',
+  '#7c3aed',
+  '#9333ea',
+  '#c026d3',
+  '#db2777',
+  '#0f172a',
+  '#334155',
+  '#64748b',
+  '#e2e5ec',
+  '#ffffff',
+]

@@ -16,6 +16,8 @@ interface AuthState {
   sincronizarSessao: () => Promise<void>
   atualizarOficial: (patch: Partial<Oficial>) => void
   podeNivel: (...niveis: number[]) => boolean
+  podeRecrutamento: () => boolean
+  podeInteligencia: () => boolean
 }
 
 function lerUsuario(): Oficial | null {
@@ -90,5 +92,15 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   podeNivel: (...niveis) => {
     const n = get().oficial?.nivelAcesso
     return n != null && niveis.includes(n)
+  },
+
+  podeRecrutamento: () => {
+    const oficial = get().oficial
+    return !!oficial && (oficial.nivelAcesso === 1 || oficial.recrutador === true)
+  },
+
+  podeInteligencia: () => {
+    const oficial = get().oficial
+    return !!oficial && (oficial.nivelAcesso === 1 || oficial.inteligencia === true)
   },
 }))

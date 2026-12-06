@@ -95,7 +95,7 @@ public class AuthService
             DivisaoPretendida = dto.DivisaoPretendida.Trim(),
             SenhaHash = BCrypt.Net.BCrypt.HashPassword(dto.Senha),
             Patente = "Recruta",
-            Departamento = Departamentos.Dce,
+            Departamento = Departamentos.SetorPadraoNovatos,
             NivelAcesso = 3,
             StatusConta = StatusConta.Pendente,
             CriadoEm = DateTime.UtcNow,

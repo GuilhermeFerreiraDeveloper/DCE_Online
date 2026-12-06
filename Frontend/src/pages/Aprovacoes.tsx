@@ -5,7 +5,7 @@ import { Field } from '@/components/ui/Field'
 import { EmptyState, InlineError, Spinner } from '@/components/ui/Feedback'
 import { dceApi } from '@/services/api'
 import { useAuthStore } from '@/store/auth'
-import { DEPARTAMENTOS, PATENTES_NIVEL_1, PATENTES_NIVEL_2, PATENTES_NIVEL_3, type NivelAcesso, type Oficial } from '@/types'
+import { PATENTES_NIVEL_1, PATENTES_NIVEL_2, PATENTES_NIVEL_3, SETOR_GERAL, SETOR_PADRAO_NOVATOS, type NivelAcesso, type Oficial } from '@/types'
 import { formatDateTime } from '@/utils/format'
 
 function patentesPorNivel(nivel: NivelAcesso): readonly string[] {
@@ -22,7 +22,6 @@ export default function Aprovacoes() {
   const [selecionado, setSelecionado] = useState<Oficial | null>(null)
   const [nivel, setNivel] = useState<NivelAcesso>(3)
   const [patente, setPatente] = useState<string>(PATENTES_NIVEL_3[0])
-  const [departamento, setDepartamento] = useState<string>(DEPARTAMENTOS[0])
   const [processando, setProcessando] = useState(false)
 
   const carregar = useCallback(async () => {
@@ -48,7 +47,6 @@ export default function Aprovacoes() {
     setSelecionado(o)
     setNivel(3)
     setPatente(PATENTES_NIVEL_3[0])
-    setDepartamento(o.departamento || DEPARTAMENTOS[0])
   }
 
   const aprovar = async () => {
@@ -57,7 +55,7 @@ export default function Aprovacoes() {
     try {
       await dceApi.aprovarOficial(
         selecionado.id,
-        { patente, nivelAcesso: nivel, departamento },
+        { patente, nivelAcesso: nivel },
         { id: aprovador.id, nome: aprovador.nome },
       )
       setSelecionado(null)
@@ -179,18 +177,17 @@ export default function Aprovacoes() {
               ))}
             </select>
           </Field>
-          <Field label="Departamento">
-            <select value={departamento} onChange={(e) => setDepartamento(e.target.value)} className="dce-input">
-              {DEPARTAMENTOS.map((d) => (
-                <option key={d} value={d}>
-                  {d}
-                </option>
-              ))}
-            </select>
+          <Field label="Setor">
+            <div className="dce-input flex items-center justify-between bg-white/[0.02]">
+              <span className="font-semibold text-white">{nivel === 1 ? SETOR_GERAL : SETOR_PADRAO_NOVATOS}</span>
+              <span className="text-[10px] font-bold uppercase text-gold-400">Automático</span>
+            </div>
           </Field>
           <p className="rounded-md border border-white/10 bg-white/[0.02] px-3 py-2 text-xs text-slate-400">
-            Ao aprovar, a conta passa para <strong className="text-emerald-300">ATIVO</strong> e o oficial poderá
-            autenticar-se imediatamente.
+            Ao aprovar, a conta passa para <strong className="text-emerald-300">ATIVO</strong>, o oficial poderá
+            autenticar-se imediatamente e o setor é definido automaticamente:{' '}
+            <strong className="text-gold-300">{nivel === 1 ? SETOR_GERAL : SETOR_PADRAO_NOVATOS}</strong>{' '}
+            {nivel === 1 ? '(setor geral do Comando)' : '(recrutas/novatos)'}.
           </p>
         </div>
       </Modal>

@@ -17,6 +17,8 @@ public static class DtoMapper
         Departamento = o.Departamento,
         NivelAcesso = o.NivelAcesso,
         StatusConta = o.StatusConta,
+        Recrutador = o.Recrutador,
+        Inteligencia = o.Inteligencia,
         AprovadoPor = o.AprovadoPor,
         RespostasEdital = o.RespostasEdital,
         DivisaoPretendida = o.DivisaoPretendida,

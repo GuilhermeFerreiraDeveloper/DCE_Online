@@ -27,7 +27,7 @@ public static class DbSeeder
                     Email = "staff@dce.gov",
                     SenhaHash = Hash("dce2026"),
                     Patente = "Diretor Geral",
-                    Departamento = Departamentos.Dce,
+                    Departamento = Departamentos.SetorGeral,
                     NivelAcesso = 1,
                     StatusConta = StatusConta.Ativo,
                 });

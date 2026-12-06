@@ -19,6 +19,18 @@ import type {
   RegistroPonto,
   RankingPonto,
   Foragido,
+  ResumoInteligencia,
+  OrganizacaoResumo,
+  OrganizacaoDetalhe,
+  Vinculo,
+  PessoaBusca,
+  Evidencia,
+  AnotacaoInteligencia,
+  HistoricoInteligencia,
+  SituacaoRegistro,
+  CategoriaOrganizacao,
+  GrauConfiabilidade,
+  SituacaoVinculo,
 } from '@/types'
 import { useConnectionStore } from '@/store/connection'
 import * as demo from './demoStore'
@@ -37,6 +49,28 @@ export function resolverMidiaUrl(url?: string | null): string | null {
   if (!url) return null
   if (url.startsWith('/api/')) return `${API_ORIGIN}${url}`
   return url
+}
+
+/**
+ * Obtém uma URL exibível para uma evidência PRIVADA do módulo de Inteligência.
+ * - No modo demo a `url` já é uma data URL (uso direto).
+ * - No servidor real a imagem é servida por um endpoint protegido que exige o
+ *   token de autenticação. Como `<img>` não envia o cabeçalho Authorization,
+ *   baixamos o binário autenticado e devolvemos um blob URL temporário — sem
+ *   expor URLs públicas permanentes para evidências privadas.
+ */
+export async function obterUrlEvidencia(url?: string | null): Promise<string> {
+  if (!url) return ''
+  if (url.startsWith('data:') || url.startsWith('blob:')) return url
+
+  const alvo = url.startsWith('http') ? url : `${API_ORIGIN}${url}`
+  const headers: Record<string, string> = {}
+  if (authToken) headers.Authorization = `Bearer ${authToken}`
+
+  const res = await fetch(alvo, { headers })
+  if (!res.ok) throw new ApiHttpError(`Não foi possível carregar a imagem (${res.status}).`, res.status)
+  const blob = await res.blob()
+  return URL.createObjectURL(blob)
 }
 
 export class ApiHttpError extends Error {
@@ -111,6 +145,11 @@ async function withFallback<T>(
 }
 
 const corpoJson = (body: unknown): RequestInit => ({ method: 'POST', body: JSON.stringify(body) })
+
+/** Fallback para operações do Recrutamento: só existem no servidor real. */
+function semServidor(): Promise<never> {
+  throw new Error('Esta operação está disponível apenas com o servidor da API conectado.')
+}
 
 export const dceApi = {
   // ----------------------------- Autenticação -----------------------------
@@ -198,7 +237,7 @@ export const dceApi = {
           passaporte: payload.passaporte,
           nome: payload.nome,
           email: payload.email,
-          departamento: 'Departamento de Custódia do Estado',
+          departamento: 'SENTINELA',
           senha: payload.senha,
           respostasEdital: payload.respostasEdital,
           divisaoPretendida: payload.divisaoPretendida,
@@ -338,7 +377,7 @@ export const dceApi = {
 
   aprovarOficial: (
     id: number,
-    dados: { patente: string; nivelAcesso: number; departamento: string },
+    dados: { patente: string; nivelAcesso: number },
     aprovador: { id: number; nome: string },
   ): Promise<Oficial | null> =>
     withFallback(
@@ -363,7 +402,7 @@ export const dceApi = {
 
   atualizarOficial: (
     id: number,
-    patch: Partial<Pick<Oficial, 'patente' | 'nivelAcesso' | 'statusConta'>>,
+    patch: Partial<Pick<Oficial, 'patente' | 'nivelAcesso' | 'departamento' | 'statusConta'>>,
     autor: { id: number; nome: string },
   ): Promise<Oficial | null> =>
     withFallback(
@@ -376,6 +415,34 @@ export const dceApi = {
       () => http<{ ok: boolean }>(`/oficiais/${id}`, { method: 'DELETE' }),
       () => demo.demoExcluirOficial(id, autor),
     ),
+
+  // ------------------------------- Recrutamento -------------------------------
+  listarRecrutadores: (): Promise<Oficial[]> =>
+    withFallback(() => http<Oficial[]>('/recrutamento/recrutadores'), semServidor),
+
+  concederRecrutador: (id: number): Promise<Oficial> =>
+    withFallback(() => http<Oficial>(`/recrutamento/${id}/conceder`, { method: 'POST' }), semServidor),
+
+  revogarRecrutador: (id: number): Promise<Oficial> =>
+    withFallback(() => http<Oficial>(`/recrutamento/${id}/revogar`, { method: 'POST' }), semServidor),
+
+  listarNivel3: (): Promise<Oficial[]> =>
+    withFallback(() => http<Oficial[]>('/recrutamento/nivel-3'), semServidor),
+
+  historicoRecrutamento: (id: number): Promise<LogAuditoria[]> =>
+    withFallback(() => http<LogAuditoria[]>(`/recrutamento/nivel-3/${id}/historico`), semServidor),
+
+  aprovarRecruta: (id: number, patente: string): Promise<Oficial> =>
+    withFallback(() => http<Oficial>(`/recrutamento/nivel-3/${id}/aprovar`, corpoJson({ patente })), semServidor),
+
+  recusarRecruta: (id: number): Promise<{ ok: boolean }> =>
+    withFallback(() => http<{ ok: boolean }>(`/recrutamento/nivel-3/${id}/recusar`, { method: 'POST' }), semServidor),
+
+  atualizarRecruta: (
+    id: number,
+    patch: { patente?: string; statusConta?: Oficial['statusConta'] },
+  ): Promise<Oficial> =>
+    withFallback(() => http<Oficial>(`/recrutamento/nivel-3/${id}`, { ...corpoJson(patch), method: 'PUT' }), semServidor),
 
   // ------------------------------ Código Penal ----------------------------
   listarCodigoPenal: (): Promise<CodigoPenalArtigo[]> =>
@@ -483,6 +550,193 @@ export const dceApi = {
 
   estatisticas: (): Promise<Estatisticas> =>
     withFallback(() => http<Estatisticas>('/estatisticas'), () => demo.demoEstatisticas()),
+
+  // ------------------------------ Inteligência -----------------------------
+  inteligenciaResumo: (): Promise<ResumoInteligencia> =>
+    withFallback(() => http<ResumoInteligencia>('/inteligencia/resumo'), () => demo.demoInteligenciaResumo()),
+
+  inteligenciaOrganizacoes: (filtros?: {
+    busca?: string
+    situacao?: SituacaoRegistro
+    categoria?: CategoriaOrganizacao
+    de?: string
+    ate?: string
+  }): Promise<OrganizacaoResumo[]> => {
+    const qs = new URLSearchParams()
+    if (filtros?.busca) qs.set('busca', filtros.busca)
+    if (filtros?.situacao) qs.set('situacao', filtros.situacao)
+    if (filtros?.categoria) qs.set('categoria', filtros.categoria)
+    if (filtros?.de) qs.set('de', filtros.de)
+    if (filtros?.ate) qs.set('ate', filtros.ate)
+    const q = qs.toString()
+    return withFallback(
+      () => http<OrganizacaoResumo[]>(`/inteligencia/organizacoes${q ? `?${q}` : ''}`),
+      () => demo.demoInteligenciaOrganizacoes(filtros),
+    )
+  },
+
+  inteligenciaOrganizacao: (id: number): Promise<OrganizacaoDetalhe> =>
+    withFallback(() => http<OrganizacaoDetalhe>(`/inteligencia/organizacoes/${id}`), () => demo.demoInteligenciaOrganizacao(id)),
+
+  inteligenciaCriarOrganizacao: (payload: {
+    nome: string
+    nomeAlternativo?: string | null
+    sigla?: string | null
+    descricao?: string | null
+    cores?: string[]
+    areaAtuacao?: string | null
+    categoria: CategoriaOrganizacao
+    situacao: SituacaoRegistro
+    observacoes?: string | null
+  }): Promise<OrganizacaoDetalhe> =>
+    withFallback(
+      () => http<OrganizacaoDetalhe>('/inteligencia/organizacoes', corpoJson(payload)),
+      () => demo.demoInteligenciaCriarOrganizacao(payload),
+    ),
+
+  inteligenciaAtualizarOrganizacao: (id: number, payload: Record<string, unknown>): Promise<OrganizacaoDetalhe> =>
+    withFallback(
+      () => http<OrganizacaoDetalhe>(`/inteligencia/organizacoes/${id}`, { ...corpoJson(payload), method: 'PUT' }),
+      () => demo.demoInteligenciaAtualizarOrganizacao(id, payload),
+    ),
+
+  inteligenciaArquivarOrganizacao: (id: number): Promise<OrganizacaoDetalhe> =>
+    withFallback(
+      () => http<OrganizacaoDetalhe>(`/inteligencia/organizacoes/${id}/arquivar`, { method: 'POST' }),
+      () => demo.demoInteligenciaArquivarOrganizacao(id),
+    ),
+
+  inteligenciaExcluirOrganizacao: (id: number): Promise<{ ok: boolean }> =>
+    withFallback(
+      () => http<{ ok: boolean }>(`/inteligencia/organizacoes/${id}`, { method: 'DELETE' }),
+      () => demo.demoInteligenciaExcluirOrganizacao(id),
+    ),
+
+  inteligenciaVinculos: (organizacaoId: number): Promise<Vinculo[]> =>
+    withFallback(
+      () => http<Vinculo[]>(`/inteligencia/organizacoes/${organizacaoId}/vinculos`),
+      () => demo.demoInteligenciaVinculos(organizacaoId),
+    ),
+
+  inteligenciaCriarVinculo: (
+    organizacaoId: number,
+    payload: {
+      detentoId?: number | null
+      pessoaPassaporte?: string | null
+      pessoaNome?: string | null
+      descricao?: string | null
+      origemInformacao?: string | null
+      confiabilidade: GrauConfiabilidade
+      situacao: SituacaoVinculo
+      observacoes?: string | null
+    },
+  ): Promise<Vinculo> =>
+    withFallback(
+      () => http<Vinculo>(`/inteligencia/organizacoes/${organizacaoId}/vinculos`, corpoJson(payload)),
+      () => demo.demoInteligenciaCriarVinculo(organizacaoId, payload),
+    ),
+
+  inteligenciaAtualizarVinculo: (id: number, payload: Record<string, unknown>): Promise<Vinculo> =>
+    withFallback(
+      () => http<Vinculo>(`/inteligencia/vinculos/${id}`, { ...corpoJson(payload), method: 'PUT' }),
+      () => demo.demoInteligenciaAtualizarVinculo(id, payload),
+    ),
+
+  inteligenciaExcluirVinculo: (id: number): Promise<{ ok: boolean }> =>
+    withFallback(
+      () => http<{ ok: boolean }>(`/inteligencia/vinculos/${id}`, { method: 'DELETE' }),
+      () => demo.demoInteligenciaExcluirVinculo(id),
+    ),
+
+  inteligenciaPessoas: (busca = ''): Promise<PessoaBusca[]> =>
+    withFallback(
+      () => http<PessoaBusca[]>(`/inteligencia/pessoas?busca=${encodeURIComponent(busca)}`),
+      () => demo.demoInteligenciaPessoas(busca),
+    ),
+
+  inteligenciaEvidencias: (organizacaoId: number): Promise<Evidencia[]> =>
+    withFallback(
+      () => http<Evidencia[]>(`/inteligencia/organizacoes/${organizacaoId}/evidencias`),
+      () => demo.demoInteligenciaEvidencias(organizacaoId),
+    ),
+
+  inteligenciaUploadEvidencia: (
+    organizacaoId: number,
+    payload: { dataUrl: string; nomeOriginal?: string; legenda?: string | null; descricao?: string | null },
+  ): Promise<Evidencia> =>
+    withFallback(
+      () => http<Evidencia>(`/inteligencia/organizacoes/${organizacaoId}/evidencias`, corpoJson(payload)),
+      () => demo.demoInteligenciaUploadEvidencia(organizacaoId, payload),
+    ),
+
+  inteligenciaAtualizarEvidencia: (id: number, payload: { legenda?: string | null; descricao?: string | null }): Promise<Evidencia> =>
+    withFallback(
+      () => http<Evidencia>(`/inteligencia/evidencias/${id}`, { ...corpoJson(payload), method: 'PUT' }),
+      () => demo.demoInteligenciaAtualizarEvidencia(id, payload),
+    ),
+
+  inteligenciaExcluirEvidencia: (id: number): Promise<{ ok: boolean }> =>
+    withFallback(
+      () => http<{ ok: boolean }>(`/inteligencia/evidencias/${id}`, { method: 'DELETE' }),
+      () => demo.demoInteligenciaExcluirEvidencia(id),
+    ),
+
+  inteligenciaAnotacoes: (organizacaoId: number): Promise<AnotacaoInteligencia[]> =>
+    withFallback(
+      () => http<AnotacaoInteligencia[]>(`/inteligencia/organizacoes/${organizacaoId}/anotacoes`),
+      () => demo.demoInteligenciaAnotacoes(organizacaoId),
+    ),
+
+  inteligenciaCriarAnotacao: (
+    organizacaoId: number,
+    payload: { titulo: string; conteudo: string },
+  ): Promise<AnotacaoInteligencia> =>
+    withFallback(
+      () => http<AnotacaoInteligencia>(`/inteligencia/organizacoes/${organizacaoId}/anotacoes`, corpoJson(payload)),
+      () => demo.demoInteligenciaCriarAnotacao(organizacaoId, payload),
+    ),
+
+  inteligenciaAtualizarAnotacao: (
+    id: number,
+    payload: { titulo?: string; conteudo?: string },
+  ): Promise<AnotacaoInteligencia> =>
+    withFallback(
+      () => http<AnotacaoInteligencia>(`/inteligencia/anotacoes/${id}`, { ...corpoJson(payload), method: 'PUT' }),
+      () => demo.demoInteligenciaAtualizarAnotacao(id, payload),
+    ),
+
+  inteligenciaExcluirAnotacao: (id: number): Promise<{ ok: boolean }> =>
+    withFallback(
+      () => http<{ ok: boolean }>(`/inteligencia/anotacoes/${id}`, { method: 'DELETE' }),
+      () => demo.demoInteligenciaExcluirAnotacao(id),
+    ),
+
+  inteligenciaHistorico: (organizacaoId: number): Promise<HistoricoInteligencia[]> =>
+    withFallback(
+      () => http<HistoricoInteligencia[]>(`/inteligencia/organizacoes/${organizacaoId}/historico`),
+      () => demo.demoInteligenciaHistorico(organizacaoId),
+    ),
+
+  inteligenciaHistoricoGlobal: (): Promise<HistoricoInteligencia[]> =>
+    withFallback(
+      () => http<HistoricoInteligencia[]>('/inteligencia/historico'),
+      () => demo.demoInteligenciaHistoricoGlobal(),
+    ),
+
+  inteligenciaAcessos: (): Promise<Oficial[]> =>
+    withFallback(() => http<Oficial[]>('/inteligencia/acessos'), () => demo.demoInteligenciaAcessos()),
+
+  inteligenciaConcederAcesso: (id: number): Promise<Oficial> =>
+    withFallback(
+      () => http<Oficial>(`/inteligencia/acessos/${id}/conceder`, { method: 'POST' }),
+      () => demo.demoInteligenciaConcederAcesso(id),
+    ),
+
+  inteligenciaRevogarAcesso: (id: number): Promise<Oficial> =>
+    withFallback(
+      () => http<Oficial>(`/inteligencia/acessos/${id}/revogar`, { method: 'POST' }),
+      () => demo.demoInteligenciaRevogarAcesso(id),
+    ),
 }
 
 export { resetDemoDB } from './demoStore'

@@ -31,14 +31,26 @@ public class Oficial
     [Required, MaxLength(60)]
     public string Patente { get; set; } = "Recruta";
 
-    /// <summary>Departamento policial ao qual o oficial pertence (ver <see cref="Departamentos"/>).</summary>
+    /// <summary>Setor ao qual o oficial pertence (ver <see cref="Departamentos"/>). Padrão: SENTINELA.</summary>
     [Required, MaxLength(60)]
-    public string Departamento { get; set; } = Departamentos.Dce;
+    public string Departamento { get; set; } = Departamentos.SetorPadraoNovatos;
 
     /// <summary>Nível hierárquico: 1 = Comando, 2 = Oficialidade, 3 = Praças.</summary>
     public int NivelAcesso { get; set; } = 3;
 
     public StatusConta StatusConta { get; set; } = StatusConta.Pendente;
+
+    /// <summary>
+    /// Permissão adicional de recrutamento. É um role EXTRA, independente do nível,
+    /// patente ou setor: concede acesso à área de Recrutamento (gestão do Nível 3).
+    /// </summary>
+    public bool Recrutador { get; set; }
+
+    /// <summary>
+    /// Permissão extra de acesso ao módulo de Inteligência. Concedida/revogada pelo
+    /// Comando (Nível 1), independente do nível ou do setor do oficial.
+    /// </summary>
+    public bool Inteligencia { get; set; }
 
     public int? AprovadoPor { get; set; }
 

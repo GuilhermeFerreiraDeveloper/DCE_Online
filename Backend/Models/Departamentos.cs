@@ -1,27 +1,40 @@
 namespace DCE.Api.Models;
 
 /// <summary>
-/// Departamentos policiais do estado. O departamento é um campo informativo
-/// do oficial (não altera as patentes nem o nível de acesso).
+/// Setores do DCE. Substituem a antiga divisão por departamentos.
+/// Todo novo recruta, ao ser aprovado, é direcionado automaticamente para SENTINELA.
 /// </summary>
 public static class Departamentos
 {
-    public const string Estado = "Departamento de Polícia do Estado";
-    public const string Vinewood = "Departamento de Polícia de Vinewood";
-    public const string MissionRow = "Departamento de Polícia de Mission Row";
-    public const string LaMesa = "Departamento de Polícia de La Mesa";
-    public const string Vespucci = "Departamento de Polícia de Vespucci";
-    public const string Norte = "Departamento de Polícia do Norte";
-    public const string Justica = "Departamento de Polícia de Justiça";
-    public const string Dce = "Departamento de Custódia do Estado";
+    public const string Alpha = "ALPHA";
+    public const string Garra = "GARRA";
+    public const string Nexus = "NEXUS";
+    public const string Sentinela = "SENTINELA";
+    public const string Aguia = "ÁGUIA";
 
-    /// <summary>Todos os departamentos aceitos pelo sistema.</summary>
+    /// <summary>Setor padrão para novos recrutas aprovados.</summary>
+    public const string SetorPadraoNovatos = Sentinela;
+
+    /// <summary>Setor geral — Comando e Direção (nível de acesso 1).</summary>
+    public const string SetorGeral = Alpha;
+
+    /// <summary>Todos os setores aceitos pelo sistema.</summary>
     public static readonly IReadOnlyList<string> Todos = new[]
     {
-        Estado, Vinewood, MissionRow, LaMesa, Vespucci, Norte, Justica, Dce,
+        Alpha, Garra, Nexus, Sentinela, Aguia,
     };
 
-    /// <summary>Verifica se o valor informado corresponde a um departamento válido.</summary>
+    /// <summary>Descrições exibidas nas telas.</summary>
+    public static readonly IReadOnlyDictionary<string, string> Descricoes = new Dictionary<string, string>
+    {
+        [Alpha] = "Setor Geral — Comando e Direção do DCE.",
+        [Garra] = "Grupo de Ação e Resposta Rápida — Unidade tática de elite do DCE.",
+        [Nexus] = "Núcleo de Inteligência e Investigação — Investigação, inteligência e análise criminal.",
+        [Sentinela] = "Divisão de Patrulhamento Urbano — Policiamento ostensivo e atendimento de ocorrências.",
+        [Aguia] = "Grupamento de Apoio Aéreo — Operações aéreas e suporte às unidades terrestres.",
+    };
+
+    /// <summary>Verifica se o valor informado corresponde a um setor válido.</summary>
     public static bool EhValido(string? valor) =>
         !string.IsNullOrWhiteSpace(valor) && Todos.Contains(valor.Trim());
 }

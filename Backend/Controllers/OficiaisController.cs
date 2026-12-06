@@ -59,13 +59,11 @@ public class OficiaisController : ControllerBase
         var oficial = await _db.Oficiais.FindAsync(id)
             ?? throw AppException.NaoEncontrado("Cadastro não encontrado.");
 
-        if (!Departamentos.EhValido(req.Departamento))
-            throw AppException.Validacao("Departamento inválido.");
-
         oficial.StatusConta = StatusConta.Ativo;
         oficial.Patente = req.Patente.Trim();
-        oficial.Departamento = req.Departamento.Trim();
         oficial.NivelAcesso = req.NivelAcesso;
+        // Novos recrutas/novatos aprovados vão para SENTINELA; o Comando (Nível 1) vai para o setor geral ALPHA.
+        oficial.Departamento = req.NivelAcesso == 1 ? Departamentos.SetorGeral : Departamentos.SetorPadraoNovatos;
         oficial.AprovadoPor = OperadorId;
 
         await _db.SaveChangesAsync();
@@ -140,6 +138,19 @@ public class OficiaisController : ControllerBase
         if (req.Patente is not null) oficial.Patente = req.Patente.Trim();
         if (req.NivelAcesso is not null) oficial.NivelAcesso = req.NivelAcesso.Value;
         if (req.StatusConta is not null) oficial.StatusConta = req.StatusConta.Value;
+
+        // Setor: oficiais de Nível 1 (Comando/Direção) ficam sempre no setor geral ALPHA.
+        if (oficial.NivelAcesso == 1)
+        {
+            oficial.Departamento = Departamentos.SetorGeral;
+        }
+        else if (req.Departamento is not null)
+        {
+            var setor = req.Departamento.Trim();
+            if (!Departamentos.EhValido(setor))
+                throw AppException.Validacao("Setor inválido.");
+            oficial.Departamento = setor;
+        }
 
         await _db.SaveChangesAsync();
         _auditoria.Registrar(OperadorId, "ALTERACAO_OFICIAL", "oficiais", oficial.Id, $"Atualizou o cadastro de {oficial.Nome}.");

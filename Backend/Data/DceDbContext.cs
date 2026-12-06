@@ -24,6 +24,13 @@ public class DceDbContext : DbContext
     public DbSet<ArquivoSalvo> Arquivos => Set<ArquivoSalvo>();
     public DbSet<DocumentoEmitido> DocumentosEmitidos => Set<DocumentoEmitido>();
 
+    // Módulo de Inteligência
+    public DbSet<OrganizacaoInteligencia> OrganizacoesInteligencia => Set<OrganizacaoInteligencia>();
+    public DbSet<OrganizacaoVinculoPessoa> InteligenciaVinculos => Set<OrganizacaoVinculoPessoa>();
+    public DbSet<OrganizacaoEvidencia> InteligenciaEvidencias => Set<OrganizacaoEvidencia>();
+    public DbSet<OrganizacaoAnotacao> InteligenciaAnotacoes => Set<OrganizacaoAnotacao>();
+    public DbSet<InteligenciaAuditoria> InteligenciaAuditoria => Set<InteligenciaAuditoria>();
+
     protected override void OnModelCreating(ModelBuilder b)
     {
         // ------------------------------- oficiais -------------------------------
@@ -45,6 +52,8 @@ public class DceDbContext : DbContext
                 .HasMaxLength(20)
                 .HasConversion(v => DbEnum.ToDb(v), v => DbEnum.ContaFromDb(v))
                 .IsRequired();
+            e.Property(x => x.Recrutador).HasColumnName("recrutador").HasDefaultValue(false).IsRequired();
+            e.Property(x => x.Inteligencia).HasColumnName("inteligencia").HasDefaultValue(false).IsRequired();
             e.Property(x => x.AprovadoPor).HasColumnName("aprovado_por");
             e.Property(x => x.RespostasEdital).HasColumnName("respostas_edital");
             e.Property(x => x.DivisaoPretendida).HasColumnName("divisao_pretendida");
@@ -298,6 +307,125 @@ public class DceDbContext : DbContext
                 .WithMany()
                 .HasForeignKey(x => x.OficialEmissorId)
                 .OnDelete(DeleteBehavior.SetNull);
+        });
+
+        // ========================= Módulo de Inteligência =========================
+
+        // --------------------- inteligencia_organizacoes ------------------------
+        b.Entity<OrganizacaoInteligencia>(e =>
+        {
+            e.ToTable("inteligencia_organizacoes");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.Id).HasColumnName("id");
+            e.Property(x => x.Nome).HasColumnName("nome").HasMaxLength(160).IsRequired();
+            e.Property(x => x.NomeAlternativo).HasColumnName("nome_alternativo").HasMaxLength(160);
+            e.Property(x => x.Sigla).HasColumnName("sigla").HasMaxLength(40);
+            e.Property(x => x.Descricao).HasColumnName("descricao");
+            e.Property(x => x.Cores).HasColumnName("cores").HasColumnType("text")
+                .HasConversion(new JsonListConverter<string>()).IsRequired();
+            e.Property(x => x.AreaAtuacao).HasColumnName("area_atuacao").HasMaxLength(200);
+            e.Property(x => x.Categoria).HasColumnName("categoria").HasMaxLength(30)
+                .HasConversion(DbEnum.ConverterCategoria()).IsRequired();
+            e.Property(x => x.Situacao).HasColumnName("situacao").HasMaxLength(20)
+                .HasConversion(DbEnum.ConverterSituacaoRegistro()).IsRequired();
+            e.Property(x => x.Observacoes).HasColumnName("observacoes");
+            e.Property(x => x.CriadoPorId).HasColumnName("criado_por_id");
+            e.Property(x => x.CriadoEm).HasColumnName("criado_em").IsRequired();
+            e.Property(x => x.AtualizadoEm).HasColumnName("atualizado_em").IsRequired();
+
+            e.HasOne(x => x.CriadoPor).WithMany()
+                .HasForeignKey(x => x.CriadoPorId).OnDelete(DeleteBehavior.SetNull);
+        });
+
+        // ------------------------ inteligencia_vinculos -------------------------
+        b.Entity<OrganizacaoVinculoPessoa>(e =>
+        {
+            e.ToTable("inteligencia_vinculos");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.Id).HasColumnName("id");
+            e.Property(x => x.OrganizacaoId).HasColumnName("organizacao_id").IsRequired();
+            e.Property(x => x.DetentoId).HasColumnName("detento_id");
+            e.Property(x => x.PessoaNome).HasColumnName("pessoa_nome").HasMaxLength(120).IsRequired();
+            e.Property(x => x.PessoaPassaporte).HasColumnName("pessoa_passaporte").HasMaxLength(32);
+            e.Property(x => x.Descricao).HasColumnName("descricao").HasMaxLength(200);
+            e.Property(x => x.OrigemInformacao).HasColumnName("origem_informacao").HasMaxLength(200);
+            e.Property(x => x.Confiabilidade).HasColumnName("confiabilidade").HasMaxLength(20)
+                .HasConversion(DbEnum.ConverterConfiabilidade()).IsRequired();
+            e.Property(x => x.Situacao).HasColumnName("situacao").HasMaxLength(20)
+                .HasConversion(DbEnum.ConverterSituacaoVinculo()).IsRequired();
+            e.Property(x => x.Observacoes).HasColumnName("observacoes");
+            e.Property(x => x.RegistradoPorId).HasColumnName("registrado_por_id");
+            e.Property(x => x.CriadoEm).HasColumnName("criado_em").IsRequired();
+            e.Property(x => x.AtualizadoEm).HasColumnName("atualizado_em").IsRequired();
+
+            e.HasOne(x => x.Organizacao).WithMany(o => o.Vinculos)
+                .HasForeignKey(x => x.OrganizacaoId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(x => x.Detento).WithMany()
+                .HasForeignKey(x => x.DetentoId).OnDelete(DeleteBehavior.SetNull);
+            e.HasOne(x => x.RegistradoPor).WithMany()
+                .HasForeignKey(x => x.RegistradoPorId).OnDelete(DeleteBehavior.SetNull);
+        });
+
+        // ----------------------- inteligencia_evidencias ------------------------
+        b.Entity<OrganizacaoEvidencia>(e =>
+        {
+            e.ToTable("inteligencia_evidencias");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.Id).HasColumnName("id");
+            e.Property(x => x.OrganizacaoId).HasColumnName("organizacao_id").IsRequired();
+            e.Property(x => x.NomeOriginal).HasColumnName("nome_original").HasMaxLength(255).IsRequired();
+            e.Property(x => x.MimeType).HasColumnName("mime_type").HasMaxLength(100).IsRequired();
+            e.Property(x => x.TamanhoBytes).HasColumnName("tamanho_bytes").IsRequired();
+            e.Property(x => x.Dados).HasColumnName("dados").IsRequired();
+            e.Property(x => x.Legenda).HasColumnName("legenda").HasMaxLength(200);
+            e.Property(x => x.Descricao).HasColumnName("descricao");
+            e.Property(x => x.EnviadoPorId).HasColumnName("enviado_por_id");
+            e.Property(x => x.CriadoEm).HasColumnName("criado_em").IsRequired();
+
+            e.HasOne(x => x.Organizacao).WithMany(o => o.Evidencias)
+                .HasForeignKey(x => x.OrganizacaoId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(x => x.EnviadoPor).WithMany()
+                .HasForeignKey(x => x.EnviadoPorId).OnDelete(DeleteBehavior.SetNull);
+        });
+
+        // ------------------------ inteligencia_anotacoes ------------------------
+        b.Entity<OrganizacaoAnotacao>(e =>
+        {
+            e.ToTable("inteligencia_anotacoes");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.Id).HasColumnName("id");
+            e.Property(x => x.OrganizacaoId).HasColumnName("organizacao_id").IsRequired();
+            e.Property(x => x.Titulo).HasColumnName("titulo").HasMaxLength(160).IsRequired();
+            e.Property(x => x.Conteudo).HasColumnName("conteudo").IsRequired();
+            e.Property(x => x.AutorId).HasColumnName("autor_id");
+            e.Property(x => x.CriadoEm).HasColumnName("criado_em").IsRequired();
+            e.Property(x => x.AtualizadoEm).HasColumnName("atualizado_em").IsRequired();
+            e.Property(x => x.Editado).HasColumnName("editado").HasDefaultValue(false).IsRequired();
+
+            e.HasOne(x => x.Organizacao).WithMany(o => o.Anotacoes)
+                .HasForeignKey(x => x.OrganizacaoId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(x => x.Autor).WithMany()
+                .HasForeignKey(x => x.AutorId).OnDelete(DeleteBehavior.SetNull);
+        });
+
+        // ----------------------- inteligencia_auditoria -------------------------
+        b.Entity<InteligenciaAuditoria>(e =>
+        {
+            e.ToTable("inteligencia_auditoria");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.Id).HasColumnName("id");
+            // Sem FK para a organização: o histórico é preservado mesmo se o registro for excluído.
+            e.Property(x => x.OrganizacaoId).HasColumnName("organizacao_id");
+            e.Property(x => x.Entidade).HasColumnName("entidade").HasMaxLength(20)
+                .HasConversion(DbEnum.ConverterEntidadeInteligencia()).IsRequired();
+            e.Property(x => x.EntidadeId).HasColumnName("entidade_id");
+            e.Property(x => x.Acao).HasColumnName("acao").HasMaxLength(80).IsRequired();
+            e.Property(x => x.Detalhe).HasColumnName("detalhe");
+            e.Property(x => x.OficialId).HasColumnName("oficial_id");
+            e.Property(x => x.CriadoEm).HasColumnName("criado_em").IsRequired();
+
+            e.HasOne(x => x.Oficial).WithMany()
+                .HasForeignKey(x => x.OficialId).OnDelete(DeleteBehavior.SetNull);
         });
     }
 

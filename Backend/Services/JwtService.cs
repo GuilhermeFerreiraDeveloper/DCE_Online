@@ -30,6 +30,8 @@ public class JwtService
             new("email", oficial.Email ?? ""),
             new("patente", oficial.Patente ?? "Recruta"),
             new("nivel", oficial.NivelAcesso.ToString()),
+            new("recrutador", oficial.Recrutador ? "true" : "false"),
+            new("inteligencia", (oficial.Inteligencia || oficial.NivelAcesso == 1) ? "true" : "false"),
         };
 
         var horas = _config.GetValue<int?>("Jwt:ExpiraHoras") ?? 0;

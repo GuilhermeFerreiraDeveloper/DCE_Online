@@ -13,6 +13,10 @@ public class OficialDto
     public string Departamento { get; set; } = string.Empty;
     public int NivelAcesso { get; set; }
     public StatusConta StatusConta { get; set; }
+    /// <summary>Permissão adicional de recrutamento (role extra, independente do nível).</summary>
+    public bool Recrutador { get; set; }
+    /// <summary>Permissão adicional de acesso ao módulo de Inteligência (role extra, independente do nível).</summary>
+    public bool Inteligencia { get; set; }
     public int? AprovadoPor { get; set; }
     public string? RespostasEdital { get; set; }
     public string? DivisaoPretendida { get; set; }
@@ -25,10 +29,6 @@ public class AprovarOficialRequest
     [Required, MaxLength(60)]
     public string Patente { get; set; } = string.Empty;
 
-    /// <summary>Departamento atribuído ao oficial (ver <see cref="Departamentos"/>).</summary>
-    [Required, MaxLength(60)]
-    public string Departamento { get; set; } = string.Empty;
-
     [Range(1, 3)]
     public int NivelAcesso { get; set; }
 }
@@ -40,6 +40,27 @@ public class AtualizarOficialRequest
 
     [Range(1, 3)]
     public int? NivelAcesso { get; set; }
+
+    /// <summary>Setor do oficial (ver <see cref="Departamentos"/>). Ignorado quando o nível é 1 (sempre ALPHA).</summary>
+    [MaxLength(60)]
+    public string? Departamento { get; set; }
+
+    public StatusConta? StatusConta { get; set; }
+}
+
+/// <summary>Aprovação de uma candidatura feita pelo recrutador: sempre Nível 3 + DCE.</summary>
+public class AprovarRecrutaRequest
+{
+    /// <summary>Patente de Nível 3 (Praças e Graduações) atribuída ao recruta aprovado.</summary>
+    [Required, MaxLength(60)]
+    public string Patente { get; set; } = string.Empty;
+}
+
+/// <summary>Alteração permitida ao recrutador em um usuário de Nível 3.</summary>
+public class AtualizarRecrutaRequest
+{
+    [MaxLength(60)]
+    public string? Patente { get; set; }
 
     public StatusConta? StatusConta { get; set; }
 }

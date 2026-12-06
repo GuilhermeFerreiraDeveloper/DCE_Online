@@ -93,4 +93,119 @@ public static class DbEnum
         new(
             v => v == null ? null : ToDb(v.Value),
             v => string.IsNullOrEmpty(v) ? null : PericulosidadeFromDb(v));
+
+    // ------------------------- Módulo de Inteligência -------------------------
+
+    public static string ToDb(SituacaoRegistro v) => v switch
+    {
+        SituacaoRegistro.Ativo => "ATIVO",
+        SituacaoRegistro.Inativo => "INATIVO",
+        SituacaoRegistro.EmAnalise => "EM_ANALISE",
+        SituacaoRegistro.Arquivado => "ARQUIVADO",
+        _ => throw new ArgumentOutOfRangeException(nameof(v), v, null),
+    };
+
+    public static SituacaoRegistro SituacaoRegistroFromDb(string v) => v switch
+    {
+        "ATIVO" => SituacaoRegistro.Ativo,
+        "INATIVO" => SituacaoRegistro.Inativo,
+        "EM_ANALISE" => SituacaoRegistro.EmAnalise,
+        "ARQUIVADO" => SituacaoRegistro.Arquivado,
+        _ => throw new ArgumentOutOfRangeException(nameof(v), v, null),
+    };
+
+    public static ValueConverter<SituacaoRegistro, string> ConverterSituacaoRegistro() =>
+        new(v => ToDb(v), v => SituacaoRegistroFromDb(v));
+
+    public static string ToDb(CategoriaOrganizacao v) => v switch
+    {
+        CategoriaOrganizacao.Faccao => "FACCAO",
+        CategoriaOrganizacao.Gangue => "GANGUE",
+        CategoriaOrganizacao.Milicia => "MILICIA",
+        CategoriaOrganizacao.Cartel => "CARTEL",
+        CategoriaOrganizacao.OrganizacaoCriminosa => "ORGANIZACAO_CRIMINOSA",
+        CategoriaOrganizacao.Outro => "OUTRO",
+        _ => throw new ArgumentOutOfRangeException(nameof(v), v, null),
+    };
+
+    public static CategoriaOrganizacao CategoriaFromDb(string v) => v switch
+    {
+        "FACCAO" => CategoriaOrganizacao.Faccao,
+        "GANGUE" => CategoriaOrganizacao.Gangue,
+        "MILICIA" => CategoriaOrganizacao.Milicia,
+        "CARTEL" => CategoriaOrganizacao.Cartel,
+        "ORGANIZACAO_CRIMINOSA" => CategoriaOrganizacao.OrganizacaoCriminosa,
+        "OUTRO" => CategoriaOrganizacao.Outro,
+        _ => throw new ArgumentOutOfRangeException(nameof(v), v, null),
+    };
+
+    public static ValueConverter<CategoriaOrganizacao, string> ConverterCategoria() =>
+        new(v => ToDb(v), v => CategoriaFromDb(v));
+
+    public static string ToDb(GrauConfiabilidade v) => v switch
+    {
+        GrauConfiabilidade.NaoAvaliada => "NAO_AVALIADA",
+        GrauConfiabilidade.Baixa => "BAIXA",
+        GrauConfiabilidade.Media => "MEDIA",
+        GrauConfiabilidade.Alta => "ALTA",
+        GrauConfiabilidade.Confirmada => "CONFIRMADA",
+        _ => throw new ArgumentOutOfRangeException(nameof(v), v, null),
+    };
+
+    public static GrauConfiabilidade ConfiabilidadeFromDb(string v) => v switch
+    {
+        "NAO_AVALIADA" => GrauConfiabilidade.NaoAvaliada,
+        "BAIXA" => GrauConfiabilidade.Baixa,
+        "MEDIA" => GrauConfiabilidade.Media,
+        "ALTA" => GrauConfiabilidade.Alta,
+        "CONFIRMADA" => GrauConfiabilidade.Confirmada,
+        _ => throw new ArgumentOutOfRangeException(nameof(v), v, null),
+    };
+
+    public static ValueConverter<GrauConfiabilidade, string> ConverterConfiabilidade() =>
+        new(v => ToDb(v), v => ConfiabilidadeFromDb(v));
+
+    public static string ToDb(SituacaoVinculo v) => v switch
+    {
+        SituacaoVinculo.Suspeita => "SUSPEITA",
+        SituacaoVinculo.EmAnalise => "EM_ANALISE",
+        SituacaoVinculo.Documentado => "DOCUMENTADO",
+        SituacaoVinculo.Confirmado => "CONFIRMADO",
+        _ => throw new ArgumentOutOfRangeException(nameof(v), v, null),
+    };
+
+    public static SituacaoVinculo SituacaoVinculoFromDb(string v) => v switch
+    {
+        "SUSPEITA" => SituacaoVinculo.Suspeita,
+        "EM_ANALISE" => SituacaoVinculo.EmAnalise,
+        "DOCUMENTADO" => SituacaoVinculo.Documentado,
+        "CONFIRMADO" => SituacaoVinculo.Confirmado,
+        _ => throw new ArgumentOutOfRangeException(nameof(v), v, null),
+    };
+
+    public static ValueConverter<SituacaoVinculo, string> ConverterSituacaoVinculo() =>
+        new(v => ToDb(v), v => SituacaoVinculoFromDb(v));
+
+    public static string ToDb(EntidadeInteligencia v) => v switch
+    {
+        EntidadeInteligencia.Organizacao => "ORGANIZACAO",
+        EntidadeInteligencia.Vinculo => "VINCULO",
+        EntidadeInteligencia.Evidencia => "EVIDENCIA",
+        EntidadeInteligencia.Anotacao => "ANOTACAO",
+        EntidadeInteligencia.Permissao => "PERMISSAO",
+        _ => throw new ArgumentOutOfRangeException(nameof(v), v, null),
+    };
+
+    public static EntidadeInteligencia EntidadeInteligenciaFromDb(string v) => v switch
+    {
+        "ORGANIZACAO" => EntidadeInteligencia.Organizacao,
+        "VINCULO" => EntidadeInteligencia.Vinculo,
+        "EVIDENCIA" => EntidadeInteligencia.Evidencia,
+        "ANOTACAO" => EntidadeInteligencia.Anotacao,
+        "PERMISSAO" => EntidadeInteligencia.Permissao,
+        _ => throw new ArgumentOutOfRangeException(nameof(v), v, null),
+    };
+
+    public static ValueConverter<EntidadeInteligencia, string> ConverterEntidadeInteligencia() =>
+        new(v => ToDb(v), v => EntidadeInteligenciaFromDb(v));
 }
