@@ -32,8 +32,6 @@ import type {
   GrauConfiabilidade,
   SituacaoVinculo,
 } from '@/types'
-import { useConnectionStore } from '@/store/connection'
-import * as demo from './demoStore'
 
 // Em produção (build da Vercel) a API roda no Render; em desenvolvimento, no backend local.
 // VITE_API_URL, quando definida, sempre tem prioridade.
@@ -58,11 +56,9 @@ export function resolverMidiaUrl(url?: string | null): string | null {
 
 /**
  * Obtém uma URL exibível para uma evidência PRIVADA do módulo de Inteligência.
- * - No modo demo a `url` já é uma data URL (uso direto).
- * - No servidor real a imagem é servida por um endpoint protegido que exige o
- *   token de autenticação. Como `<img>` não envia o cabeçalho Authorization,
- *   baixamos o binário autenticado e devolvemos um blob URL temporário — sem
- *   expor URLs públicas permanentes para evidências privadas.
+ * A imagem é servida por um endpoint protegido que exige o token de autenticação.
+ * Como `<img>` não envia o cabeçalho Authorization, baixamos o binário autenticado
+ * e devolvemos um blob URL temporário — sem expor URLs públicas permanentes.
  */
 export async function obterUrlEvidencia(url?: string | null): Promise<string> {
   if (!url) return ''
@@ -86,6 +82,20 @@ export class ApiHttpError extends Error {
   }
 }
 
+/**
+ * Mensagem amigável para falhas de rede (API indisponível).
+ * Não há mais modo local/demo: tudo vai ao servidor real e, em caso de falha,
+ * o erro é exibido ao usuário.
+ */
+function erroRede(err: unknown): Error {
+  if (err instanceof ApiHttpError) return err
+  return new Error(
+    `Não foi possível contatar o servidor da API (${API_URL}). ` +
+      `O serviço pode estar iniciando (aguarde alguns segundos e tente novamente) ` +
+      `ou estar temporariamente indisponível. Verifique sua conexão com a internet.`,
+  )
+}
+
 async function http<T>(path: string, init: RequestInit = {}): Promise<T> {
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
@@ -106,159 +116,49 @@ async function http<T>(path: string, init: RequestInit = {}): Promise<T> {
       throw new ApiHttpError(msg, res.status)
     }
     return data as T
+  } catch (err) {
+    throw erroRede(err)
   } finally {
     window.clearTimeout(timeoutId)
   }
 }
 
-/**
- * Executa a chamada real SEM recorrer ao Modo Local. Usado por operações que não
- * podem ter efeito fictício (ex.: cadastro de novas contas): o dado é persistido
- * no servidor real (Render/Neon) ou o erro é exibido ao usuário, sem gravar uma
- * conta falsa no navegador.
- */
-async function httpEstrito<T>(path: string, init: RequestInit = {}): Promise<T> {
-  try {
-    return await http<T>(path, init)
-  } catch (err) {
-    if (err instanceof ApiHttpError) throw err
-    throw new Error(
-      `Não foi possível contatar o servidor da API (${API_URL}). ` +
-        `O serviço pode estar iniciando (aguarde alguns segundos e tente novamente) ` +
-        `ou estar temporariamente indisponível. Verifique sua conexão com a internet.`,
-    )
-  }
-}
-
-/**
- * Executa a chamada real; se o usuário estiver em sessão demo (`demo.*`) ou se
- * a API estiver inacessível antes de autenticar, usa o Modo Demonstração.
- * Sessões autenticadas na API real NÃO mascaram erros de rede com dados fictícios.
- */
-async function withFallback<T>(
-  real: () => Promise<T>,
-  fallback: () => Promise<T>,
-  forcarProbe = false,
-): Promise<T> {
-  if (authToken && authToken.startsWith('demo.')) {
-    useConnectionStore.getState().setDemoMode(true)
-    return fallback()
-  }
-
-  if (!forcarProbe && !authToken && useConnectionStore.getState().demoMode === true) {
-    return fallback()
-  }
-
-  try {
-    const result = await real()
-    useConnectionStore.getState().setDemoMode(false)
-    useConnectionStore.getState().setMotivo(null)
-    return result
-  } catch (err) {
-    if (err instanceof ApiHttpError) throw err
-
-    // Se já está autenticado no servidor real, não grava nem lê dados falsos no localStorage.
-    if (authToken && !authToken.startsWith('demo.')) {
-      throw new Error('Servidor da API indisponível no momento. Verifique sua conexão e tente novamente.')
-    }
-
-    useConnectionStore.getState().setDemoMode(true)
-    useConnectionStore.getState().setMotivo('Operando em modo local')
-    return fallback()
-  }
-}
-
 const corpoJson = (body: unknown): RequestInit => ({ method: 'POST', body: JSON.stringify(body) })
-
-/** Fallback para operações do Recrutamento: só existem no servidor real. */
-function semServidor(): Promise<never> {
-  throw new Error('Esta operação está disponível apenas com o servidor da API conectado.')
-}
 
 export const dceApi = {
   // ----------------------------- Autenticação -----------------------------
   login: (identificador: string, senha: string): Promise<LoginResponse> =>
-    withFallback(
-      () => http<LoginResponse>('/auth/login', corpoJson({ identificador, senha })),
-      // O fallback só é acionado quando o servidor da API está inacessível (a menos que já
-      // estejamos numa sessão demo). Nesse caso, se a conta também não existir no Modo
-      // Demonstração, informamos o motivo real — servidor fora do ar — em vez de um
-      // enganoso "Credenciais inválidas".
-      () => {
-        const emDemo = authToken?.startsWith('demo.') ?? false
-        return demo.demoLogin(identificador, senha).catch((e) => {
-          const detalhe = e instanceof Error ? e.message : String(e)
-          throw new Error(
-            emDemo
-              ? detalhe
-              : `Não foi possível contatar o servidor da API (${API_URL}). ` +
-                  `Confirme que o backend está no ar e que VITE_API_URL aponta para ele. ` +
-                  `Detalhe do Modo Local: ${detalhe}`,
-          )
-        })
-      },
-      true,
-    ),
+    http<LoginResponse>('/auth/login', corpoJson({ identificador, senha })),
 
-  me: (): Promise<Oficial> =>
-    withFallback(
-      () => http<Oficial>('/auth/me'),
-      () => demo.demoMe(),
-    ),
+  me: (): Promise<Oficial> => http<Oficial>('/auth/me'),
 
-  // Operação ESTRITA: nunca cai no Modo Local — a conta é criada apenas no servidor real.
   register: (payload: {
     passaporte: string
     nome: string
     email: string
     departamento: string
     senha: string
-  }): Promise<{ ok: boolean }> => httpEstrito<{ ok: boolean }>('/auth/register', corpoJson(payload)),
+  }): Promise<{ ok: boolean }> => http<{ ok: boolean }>('/auth/register', corpoJson(payload)),
 
   alterarSenha: (
     payload: { senhaAtual: string; novaSenha: string },
-    oficial: Oficial,
+    _oficial: Oficial,
   ): Promise<{ ok: boolean }> =>
-    withFallback(
-      () => http<{ ok: boolean }>('/auth/senha', { ...corpoJson(payload), method: 'PUT' }),
-      () => demo.demoAlterarSenha(oficial, payload.senhaAtual, payload.novaSenha),
-    ),
+    http<{ ok: boolean }>('/auth/senha', { ...corpoJson(payload), method: 'PUT' }),
 
-  atualizarPerfil: (payload: { fotoUrl: string | null }, oficial: Oficial): Promise<Oficial> =>
-    withFallback(
-      () => http<Oficial>('/auth/perfil', { ...corpoJson(payload), method: 'PUT' }),
-      () => demo.demoAtualizarPerfil(oficial, payload.fotoUrl),
-    ),
+  atualizarPerfil: (payload: { fotoUrl: string | null }, _oficial: Oficial): Promise<Oficial> =>
+    http<Oficial>('/auth/perfil', { ...corpoJson(payload), method: 'PUT' }),
 
   // --------------------------- Arquivos (Banco) ---------------------------
   salvarArquivo: (dataUrl: string, nomeOriginal?: string): Promise<ArquivoSalvo> =>
-    withFallback(
-      () => http<ArquivoSalvo>('/arquivos', corpoJson({ dataUrl, nomeOriginal })),
-      () =>
-        Promise.resolve({
-          id: `demo-${Date.now()}`,
-          nomeOriginal: nomeOriginal ?? 'imagem.png',
-          mimeType: 'image/png',
-          tamanhoBytes: dataUrl.length,
-          url: dataUrl,
-          criadoEm: new Date().toISOString(),
-        }),
-    ),
+    http<ArquivoSalvo>('/arquivos', corpoJson({ dataUrl, nomeOriginal })),
 
   // --------------------------- Consulta pública ---------------------------
   fichaPublica: (passaporte: string): Promise<FichaPublica> =>
-    withFallback(
-      () => http<FichaPublica>(`/public/ficha/${encodeURIComponent(passaporte)}`),
-      () => demo.demoFichaPublica(passaporte),
-    ),
+    http<FichaPublica>(`/public/ficha/${encodeURIComponent(passaporte)}`),
 
-  foragidos: (): Promise<Foragido[]> =>
-    withFallback(
-      () => http<Foragido[]>('/public/foragidos'),
-      () => demo.demoForagidos(),
-    ),
+  foragidos: (): Promise<Foragido[]> => http<Foragido[]>('/public/foragidos'),
 
-  // Operação ESTRITA: a candidatura pública é gravada apenas no servidor real.
   recrutamento: (payload: {
     passaporte: string
     nome: string
@@ -267,38 +167,22 @@ export const dceApi = {
     respostasEdital: string
     divisaoPretendida: string
   }): Promise<{ message: string }> =>
-    httpEstrito<{ message: string }>('/public/recrutamento', corpoJson(payload)),
+    http<{ message: string }>('/public/recrutamento', corpoJson(payload)),
 
   validarDocumento: (protocolo: string): Promise<DocumentoEmitido> =>
-    withFallback(
-      () => http<DocumentoEmitido>(`/public/documentos/${encodeURIComponent(protocolo)}`),
-      () => demo.demoValidarDocumento(protocolo),
-    ),
+    http<DocumentoEmitido>(`/public/documentos/${encodeURIComponent(protocolo)}`),
 
   // -------------------------------- Detentos -------------------------------
   listarDetentos: (busca = ''): Promise<Detento[]> =>
-    withFallback(
-      () => http<Detento[]>(`/detentos?busca=${encodeURIComponent(busca)}`),
-      () => demo.demoListarDetentos(busca),
-    ),
+    http<Detento[]>(`/detentos?busca=${encodeURIComponent(busca)}`),
 
-  obterDetento: (id: number): Promise<Detento | null> =>
-    withFallback(
-      () => http<Detento>(`/detentos/${id}`),
-      () => demo.demoObterDetento(id),
-    ),
+  obterDetento: (id: number): Promise<Detento | null> => http<Detento>(`/detentos/${id}`),
 
   verificarPassaporte: (passaporte: string): Promise<VerificacaoPassaporte> =>
-    withFallback(
-      () => http<VerificacaoPassaporte>(`/detentos/verificar-passaporte/${encodeURIComponent(passaporte)}`),
-      () => demo.demoVerificarPassaporte(passaporte),
-    ),
+    http<VerificacaoPassaporte>(`/detentos/verificar-passaporte/${encodeURIComponent(passaporte)}`),
 
   historicoFichas: (passaporte: string): Promise<HistoricoFichas | null> =>
-    withFallback(
-      () => http<HistoricoFichas>(`/detentos/passaporte/${encodeURIComponent(passaporte)}/historico`),
-      () => demo.demoHistoricoFichas(passaporte),
-    ),
+    http<HistoricoFichas>(`/detentos/passaporte/${encodeURIComponent(passaporte)}/historico`),
 
   criarDetento: (
     payload: {
@@ -311,34 +195,21 @@ export const dceApi = {
       recompensa?: number | null
       destaqueProcurado?: boolean
     },
-    oficial: { id: number; nome: string },
-  ): Promise<Detento> =>
-    withFallback(
-      () => http<Detento>('/detentos', corpoJson(payload)),
-      () => demo.demoCriarDetento(payload, oficial),
-    ),
+    _oficial: { id: number; nome: string },
+  ): Promise<Detento> => http<Detento>('/detentos', corpoJson(payload)),
 
   atualizarDetento: (
     id: number,
     payload: Partial<Detento> & { artigoIds?: number[] },
-    oficial: { id: number; nome: string },
+    _oficial: { id: number; nome: string },
   ): Promise<Detento | null> =>
-    withFallback(
-      () => http<Detento>(`/detentos/${id}`, { ...corpoJson(payload), method: 'PUT' }),
-      () => demo.demoAtualizarDetento(id, payload, oficial),
-    ),
+    http<Detento>(`/detentos/${id}`, { ...corpoJson(payload), method: 'PUT' }),
 
-  darBaixa: (id: number, motivo: string, oficial: { id: number; nome: string }): Promise<Detento | null> =>
-    withFallback(
-      () => http<Detento>(`/detentos/${id}/baixa`, corpoJson({ motivo })),
-      () => demo.demoDarBaixa(id, motivo, oficial),
-    ),
+  darBaixa: (id: number, motivo: string, _oficial: { id: number; nome: string }): Promise<Detento | null> =>
+    http<Detento>(`/detentos/${id}/baixa`, corpoJson({ motivo })),
 
-  excluirDetento: (id: number, oficial: { id: number; nome: string }): Promise<{ ok: boolean }> =>
-    withFallback(
-      () => http<{ ok: boolean }>(`/detentos/${id}`, { method: 'DELETE' }),
-      () => demo.demoExcluirDetento(id, oficial),
-    ),
+  excluirDetento: (id: number, _oficial: { id: number; nome: string }): Promise<{ ok: boolean }> =>
+    http<{ ok: boolean }>(`/detentos/${id}`, { method: 'DELETE' }),
 
   // ------------------------------ Documentos ------------------------------
   emitirDocumento: (payload: {
@@ -348,23 +219,15 @@ export const dceApi = {
     nomeDetento: string
     statusSnapshot: string
     resumo?: string | null
-  }): Promise<DocumentoEmitido> =>
-    withFallback(
-      () => http<DocumentoEmitido>('/documentos', corpoJson(payload)),
-      () => demo.demoEmitirDocumento(payload),
-    ),
+  }): Promise<DocumentoEmitido> => http<DocumentoEmitido>('/documentos', corpoJson(payload)),
 
   listarDocumentos: (passaporte?: string): Promise<DocumentoEmitido[]> =>
-    withFallback(
-      () => http<DocumentoEmitido[]>(passaporte ? `/documentos?passaporte=${encodeURIComponent(passaporte)}` : '/documentos'),
-      () => demo.demoListarDocumentos(passaporte),
+    http<DocumentoEmitido[]>(
+      passaporte ? `/documentos?passaporte=${encodeURIComponent(passaporte)}` : '/documentos',
     ),
 
   documentosDetento: (detentoId: number): Promise<DocumentoEmitido[]> =>
-    withFallback(
-      () => http<DocumentoEmitido[]>(`/documentos/detento/${detentoId}`),
-      () => demo.demoDocumentosDetento(detentoId),
-    ),
+    http<DocumentoEmitido[]>(`/documentos/detento/${detentoId}`),
 
   // --------------------- Comportamento / Solitária ------------------------
   registrarComportamento: (
@@ -377,205 +240,125 @@ export const dceApi = {
       terminoSolitaria?: string | null
       descricao?: string | null
     },
-    oficial: { id: number; nome: string },
+    _oficial: { id: number; nome: string },
   ): Promise<HistoricoComportamento | null> =>
-    withFallback(
-      () => http<HistoricoComportamento>(`/detentos/${detentoId}/comportamento`, corpoJson(payload)),
-      () => demo.demoRegistrarComportamento(detentoId, payload, oficial),
-    ),
+    http<HistoricoComportamento>(`/detentos/${detentoId}/comportamento`, corpoJson(payload)),
 
   obterHistorico: (detentoId: number): Promise<HistoricoComportamento[]> =>
-    withFallback(
-      () => http<HistoricoComportamento[]>(`/detentos/${detentoId}/historico`),
-      () => demo.demoObterHistorico(detentoId),
-    ),
+    http<HistoricoComportamento[]>(`/detentos/${detentoId}/historico`),
 
   // -------------------------------- Oficiais -------------------------------
-  listarOficiais: (): Promise<Oficial[]> =>
-    withFallback(() => http<Oficial[]>('/oficiais'), () => demo.demoListarOficiais()),
+  listarOficiais: (): Promise<Oficial[]> => http<Oficial[]>('/oficiais'),
 
-  listarPendentes: (): Promise<Oficial[]> =>
-    withFallback(() => http<Oficial[]>('/oficiais/pendentes'), () => demo.demoListarPendentes()),
+  listarPendentes: (): Promise<Oficial[]> => http<Oficial[]>('/oficiais/pendentes'),
 
   aprovarOficial: (
     id: number,
     dados: { patente: string; nivelAcesso: number },
-    aprovador: { id: number; nome: string },
-  ): Promise<Oficial | null> =>
-    withFallback(
-      () => http<Oficial>(`/oficiais/${id}/aprovar`, corpoJson(dados)),
-      () => demo.demoAprovarOficial(id, dados, aprovador),
-    ),
+    _aprovador: { id: number; nome: string },
+  ): Promise<Oficial | null> => http<Oficial>(`/oficiais/${id}/aprovar`, corpoJson(dados)),
 
   concederMedalha: (
     oficialId: number,
     payload: { nomeMedalha: string; descricao: string; icone?: string },
-  ): Promise<Medalha> =>
-    withFallback(
-      () => http<Medalha>(`/oficiais/${oficialId}/medalhas`, corpoJson(payload)),
-      () => demo.demoConcederMedalha(oficialId, payload),
-    ),
+  ): Promise<Medalha> => http<Medalha>(`/oficiais/${oficialId}/medalhas`, corpoJson(payload)),
 
-  recusarOficial: (id: number, aprovador: { id: number; nome: string }): Promise<{ ok: boolean }> =>
-    withFallback(
-      () => http<{ ok: boolean }>(`/oficiais/${id}/recusar`, { method: 'POST' }),
-      () => demo.demoRecusarOficial(id, aprovador),
-    ),
+  recusarOficial: (id: number, _aprovador: { id: number; nome: string }): Promise<{ ok: boolean }> =>
+    http<{ ok: boolean }>(`/oficiais/${id}/recusar`, { method: 'POST' }),
 
   atualizarOficial: (
     id: number,
     patch: Partial<Pick<Oficial, 'patente' | 'nivelAcesso' | 'departamento' | 'statusConta'>>,
-    autor: { id: number; nome: string },
+    _autor: { id: number; nome: string },
   ): Promise<Oficial | null> =>
-    withFallback(
-      () => http<Oficial>(`/oficiais/${id}`, { ...corpoJson(patch), method: 'PUT' }),
-      () => demo.demoAtualizarOficial(id, patch, autor),
-    ),
+    http<Oficial>(`/oficiais/${id}`, { ...corpoJson(patch), method: 'PUT' }),
 
-  excluirOficial: (id: number, autor: { id: number; nome: string }): Promise<{ ok: boolean }> =>
-    withFallback(
-      () => http<{ ok: boolean }>(`/oficiais/${id}`, { method: 'DELETE' }),
-      () => demo.demoExcluirOficial(id, autor),
-    ),
+  excluirOficial: (id: number, _autor: { id: number; nome: string }): Promise<{ ok: boolean }> =>
+    http<{ ok: boolean }>(`/oficiais/${id}`, { method: 'DELETE' }),
 
   // ------------------------------- Recrutamento -------------------------------
-  listarRecrutadores: (): Promise<Oficial[]> =>
-    withFallback(() => http<Oficial[]>('/recrutamento/recrutadores'), semServidor),
+  listarRecrutadores: (): Promise<Oficial[]> => http<Oficial[]>('/recrutamento/recrutadores'),
 
   concederRecrutador: (id: number): Promise<Oficial> =>
-    withFallback(() => http<Oficial>(`/recrutamento/${id}/conceder`, { method: 'POST' }), semServidor),
+    http<Oficial>(`/recrutamento/${id}/conceder`, { method: 'POST' }),
 
   revogarRecrutador: (id: number): Promise<Oficial> =>
-    withFallback(() => http<Oficial>(`/recrutamento/${id}/revogar`, { method: 'POST' }), semServidor),
+    http<Oficial>(`/recrutamento/${id}/revogar`, { method: 'POST' }),
 
-  listarNivel3: (): Promise<Oficial[]> =>
-    withFallback(() => http<Oficial[]>('/recrutamento/nivel-3'), semServidor),
+  listarNivel3: (): Promise<Oficial[]> => http<Oficial[]>('/recrutamento/nivel-3'),
 
   historicoRecrutamento: (id: number): Promise<LogAuditoria[]> =>
-    withFallback(() => http<LogAuditoria[]>(`/recrutamento/nivel-3/${id}/historico`), semServidor),
+    http<LogAuditoria[]>(`/recrutamento/nivel-3/${id}/historico`),
 
   aprovarRecruta: (id: number, patente: string): Promise<Oficial> =>
-    withFallback(() => http<Oficial>(`/recrutamento/nivel-3/${id}/aprovar`, corpoJson({ patente })), semServidor),
+    http<Oficial>(`/recrutamento/nivel-3/${id}/aprovar`, corpoJson({ patente })),
 
   recusarRecruta: (id: number): Promise<{ ok: boolean }> =>
-    withFallback(() => http<{ ok: boolean }>(`/recrutamento/nivel-3/${id}/recusar`, { method: 'POST' }), semServidor),
+    http<{ ok: boolean }>(`/recrutamento/nivel-3/${id}/recusar`, { method: 'POST' }),
 
   atualizarRecruta: (
     id: number,
     patch: { patente?: string; statusConta?: Oficial['statusConta'] },
   ): Promise<Oficial> =>
-    withFallback(() => http<Oficial>(`/recrutamento/nivel-3/${id}`, { ...corpoJson(patch), method: 'PUT' }), semServidor),
+    http<Oficial>(`/recrutamento/nivel-3/${id}`, { ...corpoJson(patch), method: 'PUT' }),
 
   // ------------------------------ Código Penal ----------------------------
-  listarCodigoPenal: (): Promise<CodigoPenalArtigo[]> =>
-    withFallback(() => http<CodigoPenalArtigo[]>('/codigo-penal'), () => demo.demoListarCodigoPenal()),
+  listarCodigoPenal: (): Promise<CodigoPenalArtigo[]> => http<CodigoPenalArtigo[]>('/codigo-penal'),
 
   criarArtigo: (
     payload: Omit<CodigoPenalArtigo, 'id'>,
-    autor: { id: number; nome: string },
-  ): Promise<CodigoPenalArtigo> =>
-    withFallback(
-      () => http<CodigoPenalArtigo>('/codigo-penal', corpoJson(payload)),
-      () => demo.demoCriarArtigo(payload, autor),
-    ),
+    _autor: { id: number; nome: string },
+  ): Promise<CodigoPenalArtigo> => http<CodigoPenalArtigo>('/codigo-penal', corpoJson(payload)),
 
   atualizarArtigo: (
     id: number,
     payload: Omit<CodigoPenalArtigo, 'id'>,
-    autor: { id: number; nome: string },
+    _autor: { id: number; nome: string },
   ): Promise<CodigoPenalArtigo | null> =>
-    withFallback(
-      () => http<CodigoPenalArtigo>(`/codigo-penal/${id}`, { ...corpoJson(payload), method: 'PUT' }),
-      () => demo.demoAtualizarArtigo(id, payload, autor),
-    ),
+    http<CodigoPenalArtigo>(`/codigo-penal/${id}`, { ...corpoJson(payload), method: 'PUT' }),
 
-  excluirArtigo: (id: number, autor: { id: number; nome: string }): Promise<{ ok: boolean }> =>
-    withFallback(
-      () => http<{ ok: boolean }>(`/codigo-penal/${id}`, { method: 'DELETE' }),
-      () => demo.demoExcluirArtigo(id, autor),
-    ),
+  excluirArtigo: (id: number, _autor: { id: number; nome: string }): Promise<{ ok: boolean }> =>
+    http<{ ok: boolean }>(`/codigo-penal/${id}`, { method: 'DELETE' }),
 
   // ----------------------------- Mural de Avisos -----------------------------
-  avisos: (): Promise<Aviso[]> =>
-    withFallback(
-      () => http<Aviso[]>('/avisos'),
-      () => demo.demoAvisos(),
-    ),
+  avisos: (): Promise<Aviso[]> => http<Aviso[]>('/avisos'),
 
   postAviso: (payload: {
     titulo: string
     mensagem: string
     imagemUrl?: string
     nivelUrgencia: string
-  }): Promise<Aviso> =>
-    withFallback(
-      () => http<Aviso>('/avisos', corpoJson(payload)),
-      () => demo.demoPostAviso(payload),
-    ),
+  }): Promise<Aviso> => http<Aviso>('/avisos', corpoJson(payload)),
 
   excluirAviso: (id: number): Promise<{ ok: boolean }> =>
-    withFallback(
-      () => http<{ ok: boolean }>(`/avisos/${id}`, { method: 'DELETE' }),
-      () => demo.demoExcluirAviso(id),
-    ),
+    http<{ ok: boolean }>(`/avisos/${id}`, { method: 'DELETE' }),
 
   // ----------------------------- Chat -----------------------------
-  chat: (): Promise<ChatMessage[]> =>
-    withFallback(
-      () => http<ChatMessage[]>('/chat'),
-      () => demo.demoChat(),
-    ),
+  chat: (): Promise<ChatMessage[]> => http<ChatMessage[]>('/chat'),
 
   postChatMessage: (mensagem: string): Promise<ChatMessage> =>
-    withFallback(
-      () => http<ChatMessage>('/chat', corpoJson({ mensagem })),
-      () => demo.demoPostChatMessage(mensagem),
-    ),
+    http<ChatMessage>('/chat', corpoJson({ mensagem })),
 
   // ----------------------------- Bate-Ponto -----------------------------
-  meuPontoAtivo: (): Promise<RegistroPonto | null> =>
-    withFallback(
-      () => http<RegistroPonto | null>('/ponto/meu-ativo'),
-      () => demo.demoMeuPontoAtivo(),
-    ),
+  meuPontoAtivo: (): Promise<RegistroPonto | null> => http<RegistroPonto | null>('/ponto/meu-ativo'),
 
-  iniciarPonto: (): Promise<RegistroPonto> =>
-    withFallback(
-      () => http<RegistroPonto>('/ponto/iniciar', { method: 'POST' }),
-      () => demo.demoIniciarPonto(),
-    ),
+  iniciarPonto: (): Promise<RegistroPonto> => http<RegistroPonto>('/ponto/iniciar', { method: 'POST' }),
 
-  encerrarPonto: (): Promise<RegistroPonto> =>
-    withFallback(
-      () => http<RegistroPonto>('/ponto/encerrar', { method: 'POST' }),
-      () => demo.demoEncerrarPonto(),
-    ),
+  encerrarPonto: (): Promise<RegistroPonto> => http<RegistroPonto>('/ponto/encerrar', { method: 'POST' }),
 
-  pontoAtivos: (): Promise<RegistroPonto[]> =>
-    withFallback(
-      () => http<RegistroPonto[]>('/ponto/ativos'),
-      () => demo.demoPontoAtivos(),
-    ),
+  pontoAtivos: (): Promise<RegistroPonto[]> => http<RegistroPonto[]>('/ponto/ativos'),
 
-  pontoRanking: (): Promise<RankingPonto[]> =>
-    withFallback(
-      () => http<RankingPonto[]>('/ponto/ranking'),
-      () => demo.demoPontoRanking(),
-    ),
+  pontoRanking: (): Promise<RankingPonto[]> => http<RankingPonto[]>('/ponto/ranking'),
 
   // ------------------------ Auditoria & Estatísticas ----------------------
   listarAuditoria: (pagina = 1, tamanho = 50): Promise<LogAuditoria[]> =>
-    withFallback(
-      () => http<LogAuditoria[]>(`/auditoria?pagina=${pagina}&tamanho=${tamanho}`),
-      () => demo.demoListarAuditoria(),
-    ),
+    http<LogAuditoria[]>(`/auditoria?pagina=${pagina}&tamanho=${tamanho}`),
 
-  estatisticas: (): Promise<Estatisticas> =>
-    withFallback(() => http<Estatisticas>('/estatisticas'), () => demo.demoEstatisticas()),
+  estatisticas: (): Promise<Estatisticas> => http<Estatisticas>('/estatisticas'),
 
   // ------------------------------ Inteligência -----------------------------
   inteligenciaResumo: (): Promise<ResumoInteligencia> =>
-    withFallback(() => http<ResumoInteligencia>('/inteligencia/resumo'), () => demo.demoInteligenciaResumo()),
+    http<ResumoInteligencia>('/inteligencia/resumo'),
 
   inteligenciaOrganizacoes: (filtros?: {
     busca?: string
@@ -591,14 +374,11 @@ export const dceApi = {
     if (filtros?.de) qs.set('de', filtros.de)
     if (filtros?.ate) qs.set('ate', filtros.ate)
     const q = qs.toString()
-    return withFallback(
-      () => http<OrganizacaoResumo[]>(`/inteligencia/organizacoes${q ? `?${q}` : ''}`),
-      () => demo.demoInteligenciaOrganizacoes(filtros),
-    )
+    return http<OrganizacaoResumo[]>(`/inteligencia/organizacoes${q ? `?${q}` : ''}`)
   },
 
   inteligenciaOrganizacao: (id: number): Promise<OrganizacaoDetalhe> =>
-    withFallback(() => http<OrganizacaoDetalhe>(`/inteligencia/organizacoes/${id}`), () => demo.demoInteligenciaOrganizacao(id)),
+    http<OrganizacaoDetalhe>(`/inteligencia/organizacoes/${id}`),
 
   inteligenciaCriarOrganizacao: (payload: {
     nome: string
@@ -611,34 +391,19 @@ export const dceApi = {
     situacao: SituacaoRegistro
     observacoes?: string | null
   }): Promise<OrganizacaoDetalhe> =>
-    withFallback(
-      () => http<OrganizacaoDetalhe>('/inteligencia/organizacoes', corpoJson(payload)),
-      () => demo.demoInteligenciaCriarOrganizacao(payload),
-    ),
+    http<OrganizacaoDetalhe>('/inteligencia/organizacoes', corpoJson(payload)),
 
   inteligenciaAtualizarOrganizacao: (id: number, payload: Record<string, unknown>): Promise<OrganizacaoDetalhe> =>
-    withFallback(
-      () => http<OrganizacaoDetalhe>(`/inteligencia/organizacoes/${id}`, { ...corpoJson(payload), method: 'PUT' }),
-      () => demo.demoInteligenciaAtualizarOrganizacao(id, payload),
-    ),
+    http<OrganizacaoDetalhe>(`/inteligencia/organizacoes/${id}`, { ...corpoJson(payload), method: 'PUT' }),
 
   inteligenciaArquivarOrganizacao: (id: number): Promise<OrganizacaoDetalhe> =>
-    withFallback(
-      () => http<OrganizacaoDetalhe>(`/inteligencia/organizacoes/${id}/arquivar`, { method: 'POST' }),
-      () => demo.demoInteligenciaArquivarOrganizacao(id),
-    ),
+    http<OrganizacaoDetalhe>(`/inteligencia/organizacoes/${id}/arquivar`, { method: 'POST' }),
 
   inteligenciaExcluirOrganizacao: (id: number): Promise<{ ok: boolean }> =>
-    withFallback(
-      () => http<{ ok: boolean }>(`/inteligencia/organizacoes/${id}`, { method: 'DELETE' }),
-      () => demo.demoInteligenciaExcluirOrganizacao(id),
-    ),
+    http<{ ok: boolean }>(`/inteligencia/organizacoes/${id}`, { method: 'DELETE' }),
 
   inteligenciaVinculos: (organizacaoId: number): Promise<Vinculo[]> =>
-    withFallback(
-      () => http<Vinculo[]>(`/inteligencia/organizacoes/${organizacaoId}/vinculos`),
-      () => demo.demoInteligenciaVinculos(organizacaoId),
-    ),
+    http<Vinculo[]>(`/inteligencia/organizacoes/${organizacaoId}/vinculos`),
 
   inteligenciaCriarVinculo: (
     organizacaoId: number,
@@ -653,112 +418,64 @@ export const dceApi = {
       observacoes?: string | null
     },
   ): Promise<Vinculo> =>
-    withFallback(
-      () => http<Vinculo>(`/inteligencia/organizacoes/${organizacaoId}/vinculos`, corpoJson(payload)),
-      () => demo.demoInteligenciaCriarVinculo(organizacaoId, payload),
-    ),
+    http<Vinculo>(`/inteligencia/organizacoes/${organizacaoId}/vinculos`, corpoJson(payload)),
 
   inteligenciaAtualizarVinculo: (id: number, payload: Record<string, unknown>): Promise<Vinculo> =>
-    withFallback(
-      () => http<Vinculo>(`/inteligencia/vinculos/${id}`, { ...corpoJson(payload), method: 'PUT' }),
-      () => demo.demoInteligenciaAtualizarVinculo(id, payload),
-    ),
+    http<Vinculo>(`/inteligencia/vinculos/${id}`, { ...corpoJson(payload), method: 'PUT' }),
 
   inteligenciaExcluirVinculo: (id: number): Promise<{ ok: boolean }> =>
-    withFallback(
-      () => http<{ ok: boolean }>(`/inteligencia/vinculos/${id}`, { method: 'DELETE' }),
-      () => demo.demoInteligenciaExcluirVinculo(id),
-    ),
+    http<{ ok: boolean }>(`/inteligencia/vinculos/${id}`, { method: 'DELETE' }),
 
   inteligenciaPessoas: (busca = ''): Promise<PessoaBusca[]> =>
-    withFallback(
-      () => http<PessoaBusca[]>(`/inteligencia/pessoas?busca=${encodeURIComponent(busca)}`),
-      () => demo.demoInteligenciaPessoas(busca),
-    ),
+    http<PessoaBusca[]>(`/inteligencia/pessoas?busca=${encodeURIComponent(busca)}`),
 
   inteligenciaEvidencias: (organizacaoId: number): Promise<Evidencia[]> =>
-    withFallback(
-      () => http<Evidencia[]>(`/inteligencia/organizacoes/${organizacaoId}/evidencias`),
-      () => demo.demoInteligenciaEvidencias(organizacaoId),
-    ),
+    http<Evidencia[]>(`/inteligencia/organizacoes/${organizacaoId}/evidencias`),
 
   inteligenciaUploadEvidencia: (
     organizacaoId: number,
     payload: { dataUrl: string; nomeOriginal?: string; legenda?: string | null; descricao?: string | null },
   ): Promise<Evidencia> =>
-    withFallback(
-      () => http<Evidencia>(`/inteligencia/organizacoes/${organizacaoId}/evidencias`, corpoJson(payload)),
-      () => demo.demoInteligenciaUploadEvidencia(organizacaoId, payload),
-    ),
+    http<Evidencia>(`/inteligencia/organizacoes/${organizacaoId}/evidencias`, corpoJson(payload)),
 
-  inteligenciaAtualizarEvidencia: (id: number, payload: { legenda?: string | null; descricao?: string | null }): Promise<Evidencia> =>
-    withFallback(
-      () => http<Evidencia>(`/inteligencia/evidencias/${id}`, { ...corpoJson(payload), method: 'PUT' }),
-      () => demo.demoInteligenciaAtualizarEvidencia(id, payload),
-    ),
+  inteligenciaAtualizarEvidencia: (
+    id: number,
+    payload: { legenda?: string | null; descricao?: string | null },
+  ): Promise<Evidencia> =>
+    http<Evidencia>(`/inteligencia/evidencias/${id}`, { ...corpoJson(payload), method: 'PUT' }),
 
   inteligenciaExcluirEvidencia: (id: number): Promise<{ ok: boolean }> =>
-    withFallback(
-      () => http<{ ok: boolean }>(`/inteligencia/evidencias/${id}`, { method: 'DELETE' }),
-      () => demo.demoInteligenciaExcluirEvidencia(id),
-    ),
+    http<{ ok: boolean }>(`/inteligencia/evidencias/${id}`, { method: 'DELETE' }),
 
   inteligenciaAnotacoes: (organizacaoId: number): Promise<AnotacaoInteligencia[]> =>
-    withFallback(
-      () => http<AnotacaoInteligencia[]>(`/inteligencia/organizacoes/${organizacaoId}/anotacoes`),
-      () => demo.demoInteligenciaAnotacoes(organizacaoId),
-    ),
+    http<AnotacaoInteligencia[]>(`/inteligencia/organizacoes/${organizacaoId}/anotacoes`),
 
   inteligenciaCriarAnotacao: (
     organizacaoId: number,
     payload: { titulo: string; conteudo: string },
   ): Promise<AnotacaoInteligencia> =>
-    withFallback(
-      () => http<AnotacaoInteligencia>(`/inteligencia/organizacoes/${organizacaoId}/anotacoes`, corpoJson(payload)),
-      () => demo.demoInteligenciaCriarAnotacao(organizacaoId, payload),
-    ),
+    http<AnotacaoInteligencia>(`/inteligencia/organizacoes/${organizacaoId}/anotacoes`, corpoJson(payload)),
 
   inteligenciaAtualizarAnotacao: (
     id: number,
     payload: { titulo?: string; conteudo?: string },
   ): Promise<AnotacaoInteligencia> =>
-    withFallback(
-      () => http<AnotacaoInteligencia>(`/inteligencia/anotacoes/${id}`, { ...corpoJson(payload), method: 'PUT' }),
-      () => demo.demoInteligenciaAtualizarAnotacao(id, payload),
-    ),
+    http<AnotacaoInteligencia>(`/inteligencia/anotacoes/${id}`, { ...corpoJson(payload), method: 'PUT' }),
 
   inteligenciaExcluirAnotacao: (id: number): Promise<{ ok: boolean }> =>
-    withFallback(
-      () => http<{ ok: boolean }>(`/inteligencia/anotacoes/${id}`, { method: 'DELETE' }),
-      () => demo.demoInteligenciaExcluirAnotacao(id),
-    ),
+    http<{ ok: boolean }>(`/inteligencia/anotacoes/${id}`, { method: 'DELETE' }),
 
   inteligenciaHistorico: (organizacaoId: number): Promise<HistoricoInteligencia[]> =>
-    withFallback(
-      () => http<HistoricoInteligencia[]>(`/inteligencia/organizacoes/${organizacaoId}/historico`),
-      () => demo.demoInteligenciaHistorico(organizacaoId),
-    ),
+    http<HistoricoInteligencia[]>(`/inteligencia/organizacoes/${organizacaoId}/historico`),
 
   inteligenciaHistoricoGlobal: (): Promise<HistoricoInteligencia[]> =>
-    withFallback(
-      () => http<HistoricoInteligencia[]>('/inteligencia/historico'),
-      () => demo.demoInteligenciaHistoricoGlobal(),
-    ),
+    http<HistoricoInteligencia[]>('/inteligencia/historico'),
 
-  inteligenciaAcessos: (): Promise<Oficial[]> =>
-    withFallback(() => http<Oficial[]>('/inteligencia/acessos'), () => demo.demoInteligenciaAcessos()),
+  inteligenciaAcessos: (): Promise<Oficial[]> => http<Oficial[]>('/inteligencia/acessos'),
 
   inteligenciaConcederAcesso: (id: number): Promise<Oficial> =>
-    withFallback(
-      () => http<Oficial>(`/inteligencia/acessos/${id}/conceder`, { method: 'POST' }),
-      () => demo.demoInteligenciaConcederAcesso(id),
-    ),
+    http<Oficial>(`/inteligencia/acessos/${id}/conceder`, { method: 'POST' }),
 
   inteligenciaRevogarAcesso: (id: number): Promise<Oficial> =>
-    withFallback(
-      () => http<Oficial>(`/inteligencia/acessos/${id}/revogar`, { method: 'POST' }),
-      () => demo.demoInteligenciaRevogarAcesso(id),
-    ),
+    http<Oficial>(`/inteligencia/acessos/${id}/revogar`, { method: 'POST' }),
 }
-
-export { resetDemoDB } from './demoStore'

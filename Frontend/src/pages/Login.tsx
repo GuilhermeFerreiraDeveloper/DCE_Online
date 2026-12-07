@@ -2,7 +2,6 @@ import { useState, type FormEvent } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { KeyRound, Lock, ShieldHalf, User } from 'lucide-react'
 import { PublicHeader } from '@/components/layout/PublicHeader'
-import { DemoBanner } from '@/components/layout/DemoBanner'
 import { Field } from '@/components/ui/Field'
 import { InlineError } from '@/components/ui/Feedback'
 import { useAuthStore } from '@/store/auth'
@@ -31,7 +30,6 @@ export default function Login() {
   return (
     <div className="min-h-screen bg-navy-950">
       <PublicHeader />
-      <DemoBanner />
 
       <main className="mx-auto grid max-w-6xl gap-12 px-4 py-12 sm:px-6 lg:grid-cols-2 lg:py-24">
         <div className="hidden flex-col justify-center lg:flex">

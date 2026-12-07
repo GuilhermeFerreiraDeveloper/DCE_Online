@@ -2,7 +2,6 @@ import { useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { AtSign, BadgeCheck, Fingerprint, Lock, UserPlus } from 'lucide-react'
 import { PublicHeader } from '@/components/layout/PublicHeader'
-import { DemoBanner } from '@/components/layout/DemoBanner'
 import { Field } from '@/components/ui/Field'
 import { InlineError, InlineSuccess } from '@/components/ui/Feedback'
 import { dceApi } from '@/services/api'
@@ -49,7 +48,6 @@ export default function Cadastro() {
   return (
     <div className="min-h-screen">
       <PublicHeader />
-      <DemoBanner />
 
       <main className="mx-auto max-w-xl px-4 py-12 sm:px-6 lg:py-16">
         <div className="dce-panel animate-fade-up border-gold-500/20 p-6 sm:p-8">

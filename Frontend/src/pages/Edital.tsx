@@ -11,7 +11,6 @@ import {
   ArrowLeft
 } from 'lucide-react'
 import { PublicHeader } from '@/components/layout/PublicHeader'
-import { DemoBanner } from '@/components/layout/DemoBanner'
 import { dceApi } from '@/services/api'
 import { InlineError, InlineSuccess } from '@/components/ui/Feedback'
 
@@ -60,7 +59,6 @@ export default function Edital() {
   return (
     <div className="min-h-screen bg-navy-950 text-slate-200">
       <PublicHeader />
-      <DemoBanner />
 
       <div className="mx-auto max-w-4xl px-4 py-12">
         <Link to="/" className="mb-8 inline-flex items-center gap-2 text-sm text-slate-500 hover:text-gold-400">

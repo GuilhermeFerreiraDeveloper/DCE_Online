@@ -18,7 +18,6 @@ import {
 } from 'lucide-react'
 import { useAuthStore } from '@/store/auth'
 import { Avatar } from '@/components/ui/Avatar'
-import { DemoBanner } from './DemoBanner'
 import { BatePontoWidget } from './BatePontoWidget'
 
 interface NavItem {
@@ -159,8 +158,6 @@ export function OfficerLayout() {
       )}
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <DemoBanner />
-
         {/* Header desktop/mobile */}
         <header className="sticky top-0 z-30 flex h-16 items-center justify-between border-b border-white/5 bg-navy-950/85 px-4 backdrop-blur-md lg:px-8">
           <div className="flex items-center gap-4">

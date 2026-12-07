@@ -1,7 +1,6 @@
 import { create } from 'zustand'
 import type { Oficial } from '@/types'
 import { ApiHttpError, dceApi, setAuthToken } from '@/services/api'
-import { useConnectionStore } from './connection'
 
 const TOKEN_KEY = 'dce_token'
 const USER_KEY = 'dce_user'
@@ -53,9 +52,6 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     } catch (err) {
       if (err instanceof ApiHttpError && (err.status === 401 || err.status === 403)) {
         get().logout()
-      } else if (!t.startsWith('demo.')) {
-        // API externa desconectada: limpa token antigo para permitir login em modo local.
-        get().logout()
       }
     }
   },
@@ -77,7 +73,6 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     localStorage.removeItem(TOKEN_KEY)
     localStorage.removeItem(USER_KEY)
     setAuthToken(null)
-    useConnectionStore.getState().setDemoMode(null)
     set({ token: null, oficial: null })
   },
 

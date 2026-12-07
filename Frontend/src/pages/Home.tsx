@@ -13,7 +13,6 @@ import {
   UserPlus,
 } from 'lucide-react'
 import { PublicHeader } from '@/components/layout/PublicHeader'
-import { DemoBanner } from '@/components/layout/DemoBanner'
 import { FichaPublicaCard } from '@/components/detento/FichaPublicaCard'
 import { DocumentoModal } from '@/components/detento/DocumentoModal'
 import { InlineError, Spinner } from '@/components/ui/Feedback'
@@ -95,7 +94,6 @@ export default function Home() {
   return (
     <div className="min-h-screen">
       <PublicHeader />
-      <DemoBanner />
 
       {/* HERO */}
       <section className="relative overflow-hidden border-b border-white/5 py-16 sm:py-24">
