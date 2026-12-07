@@ -9,9 +9,11 @@ interface Faixa {
 
 /** Playlist da Rádio DCE — arquivos locais em /public/musicas/. */
 const PLAYLIST: Faixa[] = [
-  { titulo: 'Tema Oficial DCE', artista: 'DCE', src: '/musicas/DCE.mp3' },
-  { titulo: 'Diário de um Detento', artista: "Racionais MC's", src: '/musicas/Diario de um Detento.m4a' },
-  { titulo: 'Olhos Vermelhos', artista: 'guilhermetrae2', src: '/musicas/Olhos Vermelhos.mp3' },
+  { titulo: 'DCE — É O DCE', artista: '@Old Marechal', src: '/musicas/DCE — É O DCE.MP3' },
+  { titulo: 'DCE — A Voz da Lei', artista: '@Old Marechal', src: '/musicas/DCE — A Voz da Lei.mp3' },
+  { titulo: 'DCE — O Peso do Brasão', artista: '@Old Marechal', src: '/musicas/DCE — O Peso do Brasão.MP3' },
+  { titulo: 'DCE — Tropa de PRISM', artista: '@Old Marechal', src: '/musicas/DCE — Tropa de PRISM.MP3' },
+  { titulo: 'Diario de um Detento', artista: '@Old Marechal', src: '/musicas/Diario de um Detento.m4a' },
 ]
 
 function formatarTempo(segundos: number): string {
