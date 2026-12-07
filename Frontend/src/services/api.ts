@@ -124,7 +124,8 @@ async function httpEstrito<T>(path: string, init: RequestInit = {}): Promise<T> 
     if (err instanceof ApiHttpError) throw err
     throw new Error(
       `Não foi possível contatar o servidor da API (${API_URL}). ` +
-        `Verifique sua conexão com a internet e tente novamente em instantes.`,
+        `O serviço pode estar iniciando (aguarde alguns segundos e tente novamente) ` +
+        `ou estar temporariamente indisponível. Verifique sua conexão com a internet.`,
     )
   }
 }

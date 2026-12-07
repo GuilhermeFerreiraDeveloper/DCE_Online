@@ -180,6 +180,10 @@ builder.Services.AddAuthorization(options =>
         ctx.User.HasClaim("nivel", "1") || ctx.User.HasClaim("inteligencia", "true")));
 });
 
+// ----------------------------- Health check ---------------------------------
+// Endpoint público para diagnosticar se o serviço está no ar (Render/Neon).
+builder.Services.AddHealthChecks();
+
 // ------------------------------------ CORS ------------------------------------
 var origens = config.GetSection("Cors:Origens").Get<string[]>();
 builder.Services.AddCors(options => options.AddDefaultPolicy(policy =>
@@ -240,6 +244,7 @@ if (app.Environment.IsDevelopment() || config.GetValue("Swagger:Enabled", false)
 app.UseCors();
 app.UseAuthentication();
 app.UseAuthorization();
+app.MapHealthChecks("/api/health");
 app.MapControllers();
 
 // --------------------- Migração / seed (idempotente no boot) -----------------
