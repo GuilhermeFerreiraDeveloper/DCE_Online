@@ -28,8 +28,8 @@ export default function Aprovacoes() {
     setCarregando(true)
     try {
       setPendentes(await dceApi.listarPendentes())
-    } catch {
-      setErro('Não foi possível carregar os cadastros pendentes.')
+    } catch (err) {
+      setErro(err instanceof Error ? err.message : 'Não foi possível carregar os cadastros pendentes.')
     } finally {
       setCarregando(false)
     }
@@ -60,8 +60,8 @@ export default function Aprovacoes() {
       )
       setSelecionado(null)
       await carregar()
-    } catch {
-      setErro('Não foi possível aprovar o cadastro.')
+    } catch (err) {
+      setErro(err instanceof Error ? err.message : 'Não foi possível aprovar o cadastro.')
     } finally {
       setProcessando(false)
     }
