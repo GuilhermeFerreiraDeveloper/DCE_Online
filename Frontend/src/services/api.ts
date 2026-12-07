@@ -35,7 +35,12 @@ import type {
 import { useConnectionStore } from '@/store/connection'
 import * as demo from './demoStore'
 
-const API_URL = (import.meta.env.VITE_API_URL ?? 'http://localhost:5080/api').replace(/\/$/, '')
+// Em produção (build da Vercel) a API roda no Render; em desenvolvimento, no backend local.
+// VITE_API_URL, quando definida, sempre tem prioridade.
+const API_URL_PADRAO = import.meta.env.PROD
+  ? 'https://dce-online-api.onrender.com/api'
+  : 'http://localhost:5080/api'
+const API_URL = (import.meta.env.VITE_API_URL ?? API_URL_PADRAO).replace(/\/$/, '')
 const API_ORIGIN = API_URL.replace(/\/api$/, '')
 const REQUEST_TIMEOUT_MS = 45000
 
@@ -103,6 +108,24 @@ async function http<T>(path: string, init: RequestInit = {}): Promise<T> {
     return data as T
   } finally {
     window.clearTimeout(timeoutId)
+  }
+}
+
+/**
+ * Executa a chamada real SEM recorrer ao Modo Local. Usado por operações que não
+ * podem ter efeito fictício (ex.: cadastro de novas contas): o dado é persistido
+ * no servidor real (Render/Neon) ou o erro é exibido ao usuário, sem gravar uma
+ * conta falsa no navegador.
+ */
+async function httpEstrito<T>(path: string, init: RequestInit = {}): Promise<T> {
+  try {
+    return await http<T>(path, init)
+  } catch (err) {
+    if (err instanceof ApiHttpError) throw err
+    throw new Error(
+      `Não foi possível contatar o servidor da API (${API_URL}). ` +
+        `Verifique sua conexão com a internet e tente novamente em instantes.`,
+    )
   }
 }
 
@@ -182,18 +205,14 @@ export const dceApi = {
       () => demo.demoMe(),
     ),
 
+  // Operação ESTRITA: nunca cai no Modo Local — a conta é criada apenas no servidor real.
   register: (payload: {
     passaporte: string
     nome: string
     email: string
     departamento: string
     senha: string
-  }): Promise<{ ok: boolean }> =>
-    withFallback(
-      () => http<{ ok: boolean }>('/auth/register', corpoJson(payload)),
-      () => demo.demoRegister(payload),
-      true,
-    ),
+  }): Promise<{ ok: boolean }> => httpEstrito<{ ok: boolean }>('/auth/register', corpoJson(payload)),
 
   alterarSenha: (
     payload: { senhaAtual: string; novaSenha: string },
@@ -238,6 +257,7 @@ export const dceApi = {
       () => demo.demoForagidos(),
     ),
 
+  // Operação ESTRITA: a candidatura pública é gravada apenas no servidor real.
   recrutamento: (payload: {
     passaporte: string
     nome: string
@@ -246,22 +266,7 @@ export const dceApi = {
     respostasEdital: string
     divisaoPretendida: string
   }): Promise<{ message: string }> =>
-    withFallback(
-      () => http<{ message: string }>('/public/recrutamento', corpoJson(payload)),
-      async () => {
-        await demo.demoRegister({
-          passaporte: payload.passaporte,
-          nome: payload.nome,
-          email: payload.email,
-          departamento: 'SENTINELA',
-          senha: payload.senha,
-          respostasEdital: payload.respostasEdital,
-          divisaoPretendida: payload.divisaoPretendida,
-        })
-        return { message: 'Candidatura enviada com sucesso (Modo Local).' }
-      },
-      true,
-    ),
+    httpEstrito<{ message: string }>('/public/recrutamento', corpoJson(payload)),
 
   validarDocumento: (protocolo: string): Promise<DocumentoEmitido> =>
     withFallback(
