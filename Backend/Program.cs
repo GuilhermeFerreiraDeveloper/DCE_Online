@@ -1,5 +1,4 @@
 using System.Security.Claims;
-using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using DCE.Api.Data;
@@ -83,9 +82,9 @@ builder.Services.AddScoped<DetentoService>();
 builder.Services.AddHostedService<ChatCleanupService>();
 
 // ------------------------------ Autenticação JWT ------------------------------
-var jwtKey = config["Jwt:Key"];
-if (string.IsNullOrWhiteSpace(jwtKey) || jwtKey.StartsWith("CONFIGURAR", StringComparison.OrdinalIgnoreCase))
-    jwtKey = Environment.GetEnvironmentVariable("JWT_SECRET");
+// Mesma origem/derivação da chave usada por JwtService.GerarToken, para que o
+// token emitido no login seja sempre aceito na validação.
+var jwtKey = JwtService.ResolverSegredo(config);
 if (string.IsNullOrWhiteSpace(jwtKey))
     throw new InvalidOperationException("Jwt:Key (ou JWT_SECRET) não configurada.");
 
@@ -103,7 +102,7 @@ builder.Services
             ValidateAudience = true,
             ValidAudience = jwtAudience,
             ValidateIssuerSigningKey = true,
-            IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtKey)),
+            IssuerSigningKey = new SymmetricSecurityKey(JwtService.DerivarChave(jwtKey)),
             ValidateLifetime = true,
             ClockSkew = TimeSpan.FromMinutes(1),
             NameClaimType = "nome",

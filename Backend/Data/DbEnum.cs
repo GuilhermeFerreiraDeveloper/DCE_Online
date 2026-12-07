@@ -18,12 +18,18 @@ public static class DbEnum
         _ => throw new ArgumentOutOfRangeException(nameof(v), v, null),
     };
 
-    public static StatusConta ContaFromDb(string v) => v switch
+    /// <summary>
+    /// Lê o status da conta do banco de forma tolerante (ignora maiúsculas/minúsculas e
+    /// espaços). Assim um valor gravado manualmente no SQL Editor como 'Ativo'/'ativo'
+    /// não lança exceção e não derruba o login com um "erro interno".
+    /// </summary>
+    public static StatusConta ContaFromDb(string v) => v.Trim().ToUpperInvariant() switch
     {
         "PENDENTE" => StatusConta.Pendente,
         "ATIVO" => StatusConta.Ativo,
         "BLOQUEADO" => StatusConta.Bloqueado,
-        _ => throw new ArgumentOutOfRangeException(nameof(v), v, null),
+        _ => throw new ArgumentOutOfRangeException(
+            nameof(v), v, "Status de conta inválido no banco. Use PENDENTE, ATIVO ou BLOQUEADO."),
     };
 
     public static string ToDb(StatusPrisao v) => v switch

@@ -38,9 +38,25 @@ public class AuthService
         if (oficial.StatusConta == StatusConta.Bloqueado)
             throw new AppException("Sua conta está BLOQUEADA. Procure o Comando do DCE.", 403, "CONTA_BLOQUEADA");
 
+        // A conta está ATIVA: gera o token. Qualquer falha aqui (ex.: segredo JWT inválido
+        // ou curto demais) devolve o motivo exato para a janela de erro do login, em vez de
+        // um genérico "erro interno" que escondia a causa.
+        string token;
+        try
+        {
+            token = _jwt.GerarToken(oficial);
+        }
+        catch (Exception ex)
+        {
+            throw new AppException(
+                $"A conta está ativa, mas não foi possível emitir o token de acesso: {ex.Message}",
+                500,
+                "LOGIN_FALHA");
+        }
+
         return new LoginResponse
         {
-            Token = _jwt.GerarToken(oficial),
+            Token = token,
             Oficial = DtoMapper.ParaDto(oficial),
         };
     }

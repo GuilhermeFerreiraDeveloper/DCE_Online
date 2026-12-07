@@ -156,7 +156,23 @@ export const dceApi = {
   login: (identificador: string, senha: string): Promise<LoginResponse> =>
     withFallback(
       () => http<LoginResponse>('/auth/login', corpoJson({ identificador, senha })),
-      () => demo.demoLogin(identificador, senha),
+      // O fallback só é acionado quando o servidor da API está inacessível (a menos que já
+      // estejamos numa sessão demo). Nesse caso, se a conta também não existir no Modo
+      // Demonstração, informamos o motivo real — servidor fora do ar — em vez de um
+      // enganoso "Credenciais inválidas".
+      () => {
+        const emDemo = authToken?.startsWith('demo.') ?? false
+        return demo.demoLogin(identificador, senha).catch((e) => {
+          const detalhe = e instanceof Error ? e.message : String(e)
+          throw new Error(
+            emDemo
+              ? detalhe
+              : `Não foi possível contatar o servidor da API (${API_URL}). ` +
+                  `Confirme que o backend está no ar e que VITE_API_URL aponta para ele. ` +
+                  `Detalhe do Modo Local: ${detalhe}`,
+          )
+        })
+      },
       true,
     ),
 
